@@ -79,15 +79,28 @@ import { AuthService } from '../../service/auth';
     </div>
   `,
   styles: [`
-    .register-container { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: linear-gradient(135deg, #1a237e 0%, #0d47a1 100%); padding: 16px; }
-    .register-card { width: 100%; max-width: 440px; border-radius: 16px !important; padding: 32px 24px 24px !important; box-shadow: 0 12px 32px rgba(0,0,0,0.2) !important; }
+    .register-container {
+      display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px;
+      background:
+        radial-gradient(900px 500px at 15% 10%, rgba(20, 184, 166, 0.28), transparent 55%),
+        radial-gradient(800px 480px at 90% 90%, rgba(3, 105, 161, 0.22), transparent 50%),
+        linear-gradient(160deg, #0b1220 0%, #0f172a 45%, #134e4a 100%);
+    }
+    .register-card {
+      width: 100%; max-width: 440px; border-radius: 20px !important; padding: 36px 28px 28px !important;
+      border: 1px solid rgba(255,255,255,0.65) !important;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.28) !important; background: rgba(255,255,255,0.97) !important;
+    }
     .header { text-align: center; margin-bottom: 24px; }
-    .header h2 { font-size: 1.5rem; font-weight: 700; color: #1a237e; margin: 0 0 4px; }
-    .header p { font-size: 0.875rem; color: #666; margin: 0; }
+    .header h2 { font-size: 1.55rem; font-weight: 800; color: #0f172a; margin: 0 0 6px; letter-spacing: -0.03em; }
+    .header p { font-size: 0.875rem; color: #64748b; margin: 0; }
     .full-width { width: 100%; margin-bottom: 8px; }
-    .submit-btn { height: 48px; font-size: 1rem; font-weight: 600; border-radius: 8px; margin-top: 8px; }
-    .card-footer { text-align: center; margin-top: 20px; font-size: 0.875rem; color: #666; }
-    .card-footer a { color: #1a237e; text-decoration: none; font-weight: 600; }
+    .submit-btn {
+      height: 48px; font-size: 1rem; font-weight: 700; border-radius: 12px; margin-top: 8px;
+      background: #0f766e !important;
+    }
+    .card-footer { text-align: center; margin-top: 20px; font-size: 0.875rem; color: #64748b; }
+    .card-footer a { color: #0f766e; text-decoration: none; font-weight: 700; }
   `]
 })
 export class Register {

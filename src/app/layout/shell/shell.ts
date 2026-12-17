@@ -16,7 +16,13 @@ import { takeUntil } from "rxjs/operators";
 import { AuthService } from "../../service/auth";
 import { NotificationService } from "../../services/notification.service";
 
-interface NavItem { icon: string; label: string; route: string; roles?: string[]; }
+interface NavItem {
+  icon: string;
+  label: string;
+  route: string;
+  roles?: string[];
+  group: string;
+}
 
 @Component({
   selector: "app-shell",
@@ -41,26 +47,40 @@ export class Shell implements OnInit, OnDestroy {
   unreadCount = 0;
 
   navItems: NavItem[] = [
-    { icon: "dashboard", label: "Dashboard", route: "/dashboard" },
-    { icon: "people", label: "Employees", route: "/employees", roles: ["admin", "hr", "manager"] },
-    { icon: "business", label: "Departments", route: "/departments", roles: ["admin", "hr", "manager"] },
-    { icon: "badge", label: "Designations", route: "/designations", roles: ["admin", "hr", "manager"] },
-    { icon: "access_time", label: "Attendance", route: "/attendance" },
-    { icon: "event_busy", label: "Leave Management", route: "/leaves" },
-    { icon: "payments", label: "Payroll", route: "/payroll", roles: ["admin", "hr", "manager"] },
-    { icon: "task_alt", label: "Tasks", route: "/tasks" },
-    { icon: "star", label: "Performance", route: "/performance" },
-    { icon: "celebration", label: "Holidays", route: "/holidays" },
-    { icon: "campaign", label: "Announcements", route: "/announcements" },
-    { icon: "assessment", label: "Reports", route: "/reports", roles: ["admin", "hr"] },
-    { icon: "notifications", label: "Notifications", route: "/notifications" },
-    { icon: "person", label: "My Profile", route: "/profile" },
-    { icon: "settings", label: "Settings", route: "/settings", roles: ["admin", "hr"] },
+    { icon: "dashboard", label: "Dashboard", route: "/dashboard", group: "Overview" },
+    { icon: "people", label: "Employees", route: "/employees", roles: ["admin", "hr", "manager"], group: "Organization" },
+    { icon: "business", label: "Departments", route: "/departments", roles: ["admin", "hr", "manager"], group: "Organization" },
+    { icon: "badge", label: "Designations", route: "/designations", roles: ["admin", "hr", "manager"], group: "Organization" },
+    { icon: "access_time", label: "Attendance", route: "/attendance", group: "Workforce" },
+    { icon: "event_busy", label: "Leaves", route: "/leaves", group: "Workforce" },
+    { icon: "payments", label: "Payroll", route: "/payroll", roles: ["admin", "hr", "manager"], group: "Workforce" },
+    { icon: "task_alt", label: "Tasks", route: "/tasks", group: "Work" },
+    { icon: "star", label: "Performance", route: "/performance", group: "Work" },
+    { icon: "celebration", label: "Holidays", route: "/holidays", group: "Culture" },
+    { icon: "campaign", label: "Announcements", route: "/announcements", group: "Culture" },
+    { icon: "assessment", label: "Reports", route: "/reports", roles: ["admin", "hr"], group: "Insights" },
+    { icon: "notifications", label: "Notifications", route: "/notifications", group: "Account" },
+    { icon: "person", label: "My Profile", route: "/profile", group: "Account" },
+    { icon: "settings", label: "Settings", route: "/settings", roles: ["admin", "hr"], group: "Account" },
   ];
 
   get visibleNavItems(): NavItem[] {
     return this.navItems.filter(i => !i.roles || this.authService.hasAnyRole(i.roles));
   }
+
+  get navGroups(): { name: string; items: NavItem[] }[] {
+    const order = ["Overview", "Organization", "Workforce", "Work", "Culture", "Insights", "Account"];
+    const map = new Map<string, NavItem[]>();
+    for (const item of this.visibleNavItems) {
+      const list = map.get(item.group) || [];
+      list.push(item);
+      map.set(item.group, list);
+    }
+    return order
+      .filter(name => map.has(name))
+      .map(name => ({ name, items: map.get(name)! }));
+  }
+
   get userInitials(): string {
     return (this.authService.currentUser?.name || "").split(" ").map((n: string) => n[0]).join("").toUpperCase().slice(0, 2);
   }

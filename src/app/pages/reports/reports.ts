@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -116,7 +116,7 @@ import { ReportService } from '../../services/report.service';
     .no-records-msg { text-align: center; padding: 24px; color: #777; }
   `]
 })
-export class Reports implements OnInit {
+export class Reports {
   private reportService = inject(ReportService);
   private cdr = inject(ChangeDetectorRef);
 
@@ -124,8 +124,10 @@ export class Reports implements OnInit {
   isReportsLoading = false;
   activeTabIndex = 0;
 
-  ngOnInit(): void {
-    this.fetchReport(0);
+  constructor() {
+    afterNextRender(() => {
+      this.fetchReport(0);
+    });
   }
 
   onTabChange(index: number): void {
@@ -135,7 +137,7 @@ export class Reports implements OnInit {
 
   fetchReport(idx: number): void {
     this.isReportsLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     const obs = idx === 0 ? this.reportService.getEmployeeReport()
               : idx === 1 ? this.reportService.getAttendanceReport()
               : idx === 2 ? this.reportService.getLeaveReport()
@@ -144,16 +146,16 @@ export class Reports implements OnInit {
     obs.pipe(
       finalize(() => {
         this.isReportsLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.reportData = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         if (this.reportData.length === 0) this.reportData = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -145,12 +145,12 @@ import { AuthService } from '../../service/auth';
     .inline-loader { display: flex; align-items: center; gap: 12px; padding: 20px; color: #555; }
     .review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 20px; }
     .review-card { border-radius: 12px !important; }
-    .score-badge { width: 48px; height: 48px; border-radius: 50%; background: #1a237e; color: white; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: 700; margin-right: 12px; }
+    .score-badge { width: 48px; height: 48px; border-radius: 50%; background: #0f766e; color: white; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: 700; margin-right: 12px; }
     .score-max { font-size: 0.7rem; font-weight: 400; opacity: 0.8; }
     .review-body { padding-top: 16px; }
     .score-bar-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; font-size: 0.85rem; }
     .score-item { background: #f5f5f5; padding: 6px 12px; border-radius: 6px; display: flex; justify-content: space-between; }
-    .feedback-box { font-size: 0.85rem; color: #444; margin-top: 8px; background: #e8eaf6; padding: 10px; border-radius: 8px; }
+    .feedback-box { font-size: 0.85rem; color: #444; margin-top: 8px; background: #f0fdfa; padding: 10px; border-radius: 8px; }
 
     .no-records-card { grid-column: 1 / -1; text-align: center; padding: 48px; background: white; border-radius: 12px; color: #777; }
     .empty-icon { font-size: 48px; width: 48px; height: 48px; color: #ccc; margin-bottom: 12px; }
@@ -158,14 +158,14 @@ import { AuthService } from '../../service/auth';
     .modal-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
     .modal-box { background: white; border-radius: 16px; padding: 24px; width: 90%; max-width: 520px; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #1a237e; }
+    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f766e; }
     .form-row { display: flex; gap: 12px; }
     .flex-1 { flex: 1; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     .full-width { width: 100%; margin-bottom: 8px; }
   `]
 })
-export class Performance implements OnInit {
+export class Performance {
   authService = inject(AuthService);
   private perfService = inject(PerformanceService);
   private empService = inject(EmployeeService);
@@ -192,46 +192,48 @@ export class Performance implements OnInit {
     comments: ['']
   });
 
-  ngOnInit(): void {
-    this.loadEmployees();
-    this.loadReviews();
+  constructor() {
+    afterNextRender(() => {
+      this.loadEmployees();
+      this.loadReviews();
+    });
   }
 
   loadEmployees(): void {
     this.isEmployeesLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.empService.getAll().pipe(
       finalize(() => {
         this.isEmployeesLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.employees = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   loadReviews(): void {
     this.isReviewsLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.perfService.getAll().pipe(
       finalize(() => {
         this.isReviewsLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.reviews = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         if (this.reviews.length === 0) this.reviews = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -239,22 +241,22 @@ export class Performance implements OnInit {
   openModal(): void {
     this.showModal = true;
     if (this.employees.length === 0) this.loadEmployees();
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeModal(): void {
     this.showModal = false;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   saveReview(): void {
     if (this.reviewForm.invalid) return;
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.perfService.create(this.reviewForm.value).pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -263,7 +265,7 @@ export class Performance implements OnInit {
         this.loadReviews();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

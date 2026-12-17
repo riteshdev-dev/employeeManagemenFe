@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -278,7 +278,7 @@ import { AuthService } from '../../service/auth';
     .modal-box { background: white; border-radius: 16px; padding: 24px; width: 90%; max-width: 520px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
     .payslip-modal-box { max-width: 720px !important; width: 95%; max-height: 92vh; overflow-y: auto; }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #1a237e; }
+    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f766e; }
     .header-actions { display: flex; align-items: center; gap: 8px; }
     .form-row { display: flex; gap: 12px; }
     .flex-1 { flex: 1; }
@@ -289,16 +289,16 @@ import { AuthService } from '../../service/auth';
 
     /* Payslip Document Styles */
     .payslip-document { background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; padding: 24px; color: #333; }
-    .payslip-company-bar { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #1a237e; padding-bottom: 16px; }
+    .payslip-company-bar { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f766e; padding-bottom: 16px; }
     .company-brand { display: flex; align-items: center; gap: 12px; }
-    .brand-icon { width: 44px; height: 44px; border-radius: 10px; background: #1a237e; color: white; display: flex; align-items: center; justify-content: center; }
-    .company-name { font-size: 1.25rem; font-weight: 800; color: #1a237e; margin: 0; letter-spacing: 0.5px; }
+    .brand-icon { width: 44px; height: 44px; border-radius: 10px; background: #0f766e; color: white; display: flex; align-items: center; justify-content: center; }
+    .company-name { font-size: 1.25rem; font-weight: 800; color: #0f766e; margin: 0; letter-spacing: 0.5px; }
     .company-sub { font-size: 0.75rem; color: #666; margin: 2px 0 0; }
     .payslip-badge { padding: 6px 14px; border-radius: 20px; font-weight: 700; font-size: 0.8rem; text-transform: uppercase; background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
     .badge-draft { background: #fff3e0; color: #e65100; border-color: #ffe0b2; }
     .badge-processed { background: #e3f2fd; color: #1565c0; border-color: #bbdefb; }
 
-    .payslip-title-banner { background: #f4f5fa; text-align: center; font-weight: 700; padding: 10px; border-radius: 8px; margin: 16px 0; color: #1a237e; letter-spacing: 1px; font-size: 0.95rem; }
+    .payslip-title-banner { background: #f4f5fa; text-align: center; font-weight: 700; padding: 10px; border-radius: 8px; margin: 16px 0; color: #0f766e; letter-spacing: 1px; font-size: 0.95rem; }
 
     .emp-details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; background: #fafafa; padding: 14px; border-radius: 8px; font-size: 0.85rem; margin-bottom: 20px; border: 1px solid #f0f0f0; }
     .detail-item { display: flex; gap: 8px; }
@@ -306,11 +306,11 @@ import { AuthService } from '../../service/auth';
     .detail-value { color: #222; }
 
     .payslip-calc-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-bottom: 20px; }
-    .payslip-calc-table th { background: #1a237e; color: white; padding: 10px 12px; font-weight: 600; text-align: left; }
+    .payslip-calc-table th { background: #0f766e; color: white; padding: 10px 12px; font-weight: 600; text-align: left; }
     .payslip-calc-table td { padding: 10px 12px; border-bottom: 1px solid #eee; }
     .payslip-calc-table tr.totals-row td { background: #f5f5f5; border-top: 2px solid #ddd; font-size: 0.9rem; }
 
-    .net-payable-box { background: linear-gradient(135deg, #1a237e 0%, #303f9f 100%); color: white; padding: 16px 20px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .net-payable-box { background: linear-gradient(135deg, #0f766e 0%, #0369a1 100%); color: white; padding: 16px 20px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
     .net-title { font-size: 0.75rem; opacity: 0.85; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
     .net-words { font-size: 0.8rem; margin-top: 4px; opacity: 0.95; font-style: italic; }
     .net-figure { font-size: 1.6rem; font-weight: 800; }
@@ -325,7 +325,7 @@ import { AuthService } from '../../service/auth';
     }
   `]
 })
-export class Payroll implements OnInit {
+export class Payroll {
   authService = inject(AuthService);
   private payrollService = inject(PayrollService);
   private empService = inject(EmployeeService);
@@ -355,9 +355,11 @@ export class Payroll implements OnInit {
     tax: [5000]
   });
 
-  ngOnInit(): void {
-    this.loadEmployees();
-    this.loadPayrolls();
+  constructor() {
+    afterNextRender(() => {
+      this.loadEmployees();
+      this.loadPayrolls();
+    });
   }
 
   getMonthName(m?: number): string {
@@ -373,39 +375,39 @@ export class Payroll implements OnInit {
 
   loadEmployees(): void {
     this.isEmployeesLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.empService.getAll().pipe(
       finalize(() => {
         this.isEmployeesLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.employees = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   loadPayrolls(): void {
     this.isPayrollLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.payrollService.getAll().pipe(
       finalize(() => {
         this.isPayrollLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.payrolls = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         if (this.payrolls.length === 0) this.payrolls = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -413,23 +415,23 @@ export class Payroll implements OnInit {
   openCreateModal(): void {
     this.showModal = true;
     if (this.employees.length === 0) this.loadEmployees();
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeModal(): void {
     this.showModal = false;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   savePayroll(): void {
     if (this.payrollForm.invalid) return;
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     this.payrollService.create(this.payrollForm.value).pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -438,7 +440,7 @@ export class Payroll implements OnInit {
         this.loadPayrolls();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -450,7 +452,7 @@ export class Payroll implements OnInit {
         this.loadPayrolls();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -462,7 +464,7 @@ export class Payroll implements OnInit {
         this.loadPayrolls();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -470,13 +472,13 @@ export class Payroll implements OnInit {
   viewPayslip(p: any): void {
     this.selectedPayslip = p;
     this.showPayslipModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closePayslipModal(): void {
     this.showPayslipModal = false;
     this.selectedPayslip = null;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   printPayslip(): void {

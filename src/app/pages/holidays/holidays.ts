@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -129,12 +129,12 @@ import { AuthService } from '../../service/auth';
     .modal-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
     .modal-box { background: white; border-radius: 16px; padding: 24px; width: 90%; max-width: 480px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #1a237e; }
+    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f766e; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     .full-width { width: 100%; margin-bottom: 8px; }
   `]
 })
-export class Holidays implements OnInit {
+export class Holidays {
   authService = inject(AuthService);
   private holidayService = inject(HolidayService);
   private fb = inject(FormBuilder);
@@ -154,49 +154,51 @@ export class Holidays implements OnInit {
     description: ['']
   });
 
-  ngOnInit(): void {
-    this.loadHolidays();
+  constructor() {
+    afterNextRender(() => {
+      this.loadHolidays();
+    });
   }
 
   loadHolidays(): void {
     this.isHolidaysLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.holidayService.getAll().pipe(
       finalize(() => {
         this.isHolidaysLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.holidays = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         if (this.holidays.length === 0) this.holidays = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   openModal(): void {
     this.showModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeModal(): void {
     this.showModal = false;
     this.holidayForm.reset({ type: 'public' });
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   saveHoliday(): void {
     if (this.holidayForm.invalid) return;
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.holidayService.create(this.holidayForm.value).pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -205,7 +207,7 @@ export class Holidays implements OnInit {
         this.loadHolidays();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -92,7 +92,7 @@ import { AuthService } from '../../service/auth';
     .inline-loader { display: flex; align-items: center; gap: 12px; padding: 20px; color: #555; }
     .feed-grid { display: flex; flex-direction: column; gap: 16px; }
     .feed-card { border-radius: 12px !important; }
-    .feed-icon { width: 44px; height: 44px; border-radius: 50%; background: #e8eaf6; color: #1a237e; display: flex; align-items: center; justify-content: center; margin-right: 12px; }
+    .feed-icon { width: 44px; height: 44px; border-radius: 50%; background: #f0fdfa; color: #0f766e; display: flex; align-items: center; justify-content: center; margin-right: 12px; }
     .feed-body { padding-top: 12px; font-size: 0.95rem; color: #333; line-height: 1.5; }
 
     .no-records-card { text-align: center; padding: 48px; background: white; border-radius: 12px; color: #777; }
@@ -101,12 +101,12 @@ import { AuthService } from '../../service/auth';
     .modal-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
     .modal-box { background: white; border-radius: 16px; padding: 24px; width: 90%; max-width: 520px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #1a237e; }
+    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f766e; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     .full-width { width: 100%; margin-bottom: 8px; }
   `]
 })
-export class Announcements implements OnInit {
+export class Announcements {
   authService = inject(AuthService);
   private annService = inject(AnnouncementService);
   private fb = inject(FormBuilder);
@@ -123,50 +123,52 @@ export class Announcements implements OnInit {
     description: ['', Validators.required]
   });
 
-  ngOnInit(): void {
-    this.loadAnnouncements();
+  constructor() {
+    afterNextRender(() => {
+      this.loadAnnouncements();
+    });
   }
 
   loadAnnouncements(): void {
     this.isAnnouncementsLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.annService.getAll().pipe(
       finalize(() => {
         this.isAnnouncementsLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.announcements = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         if (this.announcements.length === 0) this.announcements = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   openModal(): void {
     this.showModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeModal(): void {
     this.showModal = false;
     this.annForm.reset();
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   saveAnnouncement(): void {
     if (this.annForm.invalid) return;
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     this.annService.create(this.annForm.value).pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -175,7 +177,7 @@ export class Announcements implements OnInit {
         this.loadAnnouncements();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

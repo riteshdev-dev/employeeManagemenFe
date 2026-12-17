@@ -12,6 +12,10 @@ export class NotificationService {
   private unreadCountSubject = new BehaviorSubject<number>(0);
   unreadCount$ = this.unreadCountSubject.asObservable();
 
+  setUnreadCount(count: number): void {
+    this.unreadCountSubject.next(Math.max(0, Number(count) || 0));
+  }
+
   getAll(unreadOnly?: boolean): Observable<any> {
     const params = unreadOnly ? '?unread_only=true' : '';
     return this.http.get(`${this.apiUrl}${params}`);
@@ -19,12 +23,17 @@ export class NotificationService {
 
   getUnreadCount(): Observable<any> {
     return this.http.get(`${this.apiUrl}/unread-count`).pipe(
-      tap((res: any) => this.unreadCountSubject.next(res?.data?.count || 0))
+      tap((res: any) => {
+        const raw = res?.data?.count ?? res?.data ?? 0;
+        this.setUnreadCount(raw);
+      })
     );
   }
 
   refreshCount(): void {
-    this.getUnreadCount().subscribe({ error: () => {} });
+    this.getUnreadCount().subscribe({
+      error: () => this.setUnreadCount(0)
+    });
   }
 
   markAsRead(id: number): Observable<any> {

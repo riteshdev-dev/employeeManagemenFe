@@ -1,63 +1,95 @@
 ﻿<mat-sidenav-container class="sidenav-container">
   <mat-sidenav #sidenav [mode]="isMobile ? 'over' : 'side'" [opened]="!isMobile" class="sidenav">
-    <div class="logo">
-      <mat-icon class="logo-icon">corporate_fare</mat-icon>
-      <h2>EMS Portal</h2>
-      <p>Employee Management</p>
-    </div>
-    <mat-nav-list>
-      @for (item of visibleNavItems; track item.route) {
-        <a mat-list-item [routerLink]="item.route" routerLinkActive="active-link"
-           class="nav-link" (click)="onNavClick()">
-          <mat-icon matListItemIcon>{{item.icon}}</mat-icon>
-          <span matListItemTitle>{{item.label}}</span>
-        </a>
-      }
-    </mat-nav-list>
-    <div class="sidenav-footer">
-      <button mat-list-item class="nav-link logout-btn" (click)="logout()">
-        <mat-icon>logout</mat-icon>
-        <span>Logout</span>
-      </button>
+    <div class="sidebar-inner">
+      <div class="brand">
+        <div class="brand-mark">EMS</div>
+        <div class="brand-text">
+          <strong>WorkNest</strong>
+          <span>Employee OS</span>
+        </div>
+      </div>
+
+      <nav class="nav-scroll">
+        @for (group of navGroups; track group.name) {
+          <div class="nav-group">
+            <div class="nav-group-label">{{ group.name }}</div>
+            @for (item of group.items; track item.route) {
+              <a
+                class="nav-item"
+                [routerLink]="item.route"
+                routerLinkActive="is-active"
+                (click)="onNavClick()">
+                <mat-icon>{{ item.icon }}</mat-icon>
+                <span>{{ item.label }}</span>
+              </a>
+            }
+          </div>
+        }
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="side-user">
+          <div class="side-avatar">{{ userInitials }}</div>
+          <div class="side-user-meta">
+            <strong>{{ userName }}</strong>
+            <span>{{ roleLabel }}</span>
+          </div>
+        </div>
+        <button type="button" class="logout-btn" (click)="logout()">
+          <mat-icon>logout</mat-icon>
+          <span>Sign out</span>
+        </button>
+      </div>
     </div>
   </mat-sidenav>
 
-  <mat-sidenav-content>
-    <mat-toolbar class="toolbar">
-      <button mat-icon-button (click)="toggleSidenav()" matTooltip="Toggle Menu">
-        <mat-icon>menu</mat-icon>
-      </button>
-      <span class="app-title">Employee Management System</span>
-      <span class="spacer"></span>
-
-      <button mat-icon-button [routerLink]="'/notifications'"
-              [matBadge]="unreadCount > 0 ? unreadCount : null"
-              matBadgeColor="warn" matTooltip="Notifications">
-        <mat-icon>notifications</mat-icon>
-      </button>
-
-      <button mat-button [matMenuTriggerFor]="userMenu" class="user-btn">
-        <div class="user-avatar">{{userInitials}}</div>
-        <div class="user-info">
-          <span class="user-name">{{userName}}</span>
-          <span class="user-role">{{roleLabel}}</span>
+  <mat-sidenav-content class="main-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button mat-icon-button class="menu-btn" (click)="toggleSidenav()" matTooltip="Menu">
+          <mat-icon>menu</mat-icon>
+        </button>
+        <div class="topbar-title">
+          <span class="eyebrow">Workspace</span>
+          <strong>Employee Management</strong>
         </div>
-        <mat-icon>arrow_drop_down</mat-icon>
-      </button>
+      </div>
 
-      <mat-menu #userMenu="matMenu">
-        <button mat-menu-item [routerLink]="'/profile'">
-          <mat-icon>person</mat-icon> My Profile
+      <div class="topbar-right">
+        <button
+          mat-icon-button
+          class="icon-btn notif-btn"
+          [routerLink]="'/notifications'"
+          [matBadge]="unreadCount > 0 ? unreadCount : null"
+          matBadgeColor="warn"
+          matBadgeSize="small"
+          matBadgePosition="above after"
+          matTooltip="Notifications">
+          <mat-icon>notifications_none</mat-icon>
         </button>
-        <button mat-menu-item [routerLink]="'/settings'">
-          <mat-icon>settings</mat-icon> Settings
+
+        <button mat-button [matMenuTriggerFor]="userMenu" class="user-chip" [attr.aria-label]="userName + ', ' + roleLabel">
+          <div class="user-avatar">{{ userInitials }}</div>
+          <div class="user-info">
+            <span class="user-name">{{ userName }}</span>
+            <span class="user-role">{{ roleLabel }}</span>
+          </div>
         </button>
-        <mat-divider></mat-divider>
-        <button mat-menu-item (click)="logout()">
-          <mat-icon>logout</mat-icon> Logout
-        </button>
-      </mat-menu>
-    </mat-toolbar>
+
+        <mat-menu #userMenu="matMenu">
+          <button mat-menu-item [routerLink]="'/profile'">
+            <mat-icon>person</mat-icon> My Profile
+          </button>
+          <button mat-menu-item [routerLink]="'/settings'">
+            <mat-icon>settings</mat-icon> Settings
+          </button>
+          <mat-divider></mat-divider>
+          <button mat-menu-item (click)="logout()">
+            <mat-icon>logout</mat-icon> Logout
+          </button>
+        </mat-menu>
+      </div>
+    </header>
 
     <div class="content-area">
       <router-outlet></router-outlet>

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -15,6 +15,7 @@ import { TaskService } from '../../services/task.service';
 import { EmployeeService } from '../../services/employee.service';
 import { DepartmentService } from '../../services/department.service';
 import { AuthService } from '../../service/auth';
+import { withLoading } from '../../utils/with-loading';
 
 @Component({
   selector: 'app-tasks',
@@ -187,14 +188,14 @@ import { AuthService } from '../../service/auth';
     .modal-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
     .modal-box { background: white; border-radius: 16px; padding: 24px; width: 92%; max-width: 580px; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #1a237e; }
+    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f766e; }
     .form-row { display: flex; gap: 12px; }
     .flex-1 { flex: 1; }
     .full-width { width: 100%; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
   `]
 })
-export class Tasks implements OnInit {
+export class Tasks {
   authService = inject(AuthService);
   private taskService = inject(TaskService);
   private empService = inject(EmployeeService);
@@ -224,68 +225,64 @@ export class Tasks implements OnInit {
     due_date: ['']
   });
 
-  ngOnInit(): void {
-    this.loadTasks();
-    this.loadEmployees();
-    this.loadDepartments();
+  constructor() {
+    afterNextRender(() => {
+      this.loadTasks();
+      this.loadEmployees();
+      this.loadDepartments();
+    });
   }
 
   loadTasks(): void {
-    this.isTasksLoading = true;
-    this.cdr.markForCheck();
-    this.taskService.getAll().pipe(
-      finalize(() => {
-        this.isTasksLoading = false;
-        this.cdr.markForCheck();
-      })
-    ).subscribe({
+    withLoading(this.taskService.getAll(), {
+      setLoading: (v) => { this.isTasksLoading = v; },
+      cdr: this.cdr
+    }).subscribe({
       next: (res: any) => {
-        this.tasks = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
-      },
-      error: () => {
-        if (this.tasks.length === 0) {
-          this.tasks = [];
+        if (!res) {
+          this.tasks = this.tasks || [];
+          return;
         }
-        this.cdr.markForCheck();
+        this.tasks = res?.data || (Array.isArray(res) ? res : []);
+        this.cdr.detectChanges();
       }
     });
   }
 
   loadEmployees(): void {
     this.isEmployeesLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.empService.getAll().pipe(
       finalize(() => {
         this.isEmployeesLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.employees = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   loadDepartments(): void {
     this.isDepartmentsLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.deptService.getAll().pipe(
       finalize(() => {
         this.isDepartmentsLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.departments = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -294,24 +291,24 @@ export class Tasks implements OnInit {
     this.showModal = true;
     if (this.employees.length === 0) this.loadEmployees();
     if (this.departments.length === 0) this.loadDepartments();
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeModal(): void {
     this.showModal = false;
     this.taskForm.reset({ priority: 'medium', status: 'todo' });
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   saveTask(): void {
     if (this.taskForm.invalid) return;
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     this.taskService.create(this.taskForm.value).pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -320,7 +317,7 @@ export class Tasks implements OnInit {
         this.loadTasks();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -330,10 +327,10 @@ export class Tasks implements OnInit {
       next: (res: any) => {
         t.status = newStatus;
         this.snackBar.open('Task status updated', 'Close', { duration: 2000 });
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

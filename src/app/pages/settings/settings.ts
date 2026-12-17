@@ -1,4 +1,4 @@
-﻿import { Component } from '@angular/core';
+import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -33,7 +33,7 @@ import { MatIconModule } from '@angular/material/icon';
   styles: [`
     .subtitle { color: #666; font-size: 0.875rem; margin: 4px 0 0; }
     .settings-card { border-radius: 12px !important; }
-    .icon-circle { width: 44px; height: 44px; border-radius: 50%; background: #e8eaf6; color: #1a237e; display: flex; align-items: center; justify-content: center; margin-right: 16px; }
+    .icon-circle { width: 44px; height: 44px; border-radius: 50%; background: #f0fdfa; color: #0f766e; display: flex; align-items: center; justify-content: center; margin-right: 16px; }
     .settings-body { padding-top: 16px; color: #444; }
   `]
 })

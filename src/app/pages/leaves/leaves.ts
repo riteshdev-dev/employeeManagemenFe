@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -572,15 +572,15 @@ import { AuthService } from '../../service/auth';
     .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .tab-switcher { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 2px solid #e0e0e0; padding-bottom: 8px; }
     .tab-switcher button { font-weight: 600; color: #555; }
-    .active-tab { color: #1a237e !important; border-bottom: 3px solid #1a237e; }
+    .active-tab { color: #0f766e !important; border-bottom: 3px solid #0f766e; }
 
     .inline-loader { display: flex; align-items: center; gap: 12px; padding: 16px; color: #555; background: #fafafa; }
     .balance-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px; }
     .lb-card { border-radius: 12px !important; }
     .lb-header { display: flex; justify-content: space-between; align-items: center; }
     .lb-name { font-size: 0.85rem; font-weight: 600; color: #666; }
-    .lb-year { font-size: 0.75rem; background: #e8eaf6; color: #1a237e; padding: 2px 8px; border-radius: 12px; font-weight: 600; }
-    .lb-count { font-size: 1.5rem; font-weight: 700; color: #1a237e; margin-top: 6px; }
+    .lb-year { font-size: 0.75rem; background: #f0fdfa; color: #0f766e; padding: 2px 8px; border-radius: 12px; font-weight: 600; }
+    .lb-count { font-size: 1.5rem; font-weight: 700; color: #0f766e; margin-top: 6px; }
     .lb-sub { font-size: 0.8rem; font-weight: 400; color: #777; }
     .lb-used { font-size: 0.75rem; color: #888; margin-top: 4px; }
 
@@ -595,7 +595,7 @@ import { AuthService } from '../../service/auth';
     .full-width-table { width: 100%; }
     .margin-top { margin-top: 16px; }
 
-    .emp-name { font-size: 0.9rem; color: #1a237e; }
+    .emp-name { font-size: 0.9rem; color: #0f766e; }
     .emp-email { font-size: 0.75rem; color: #666; }
     .badge-rem { font-weight: 700; color: #2e7d32; }
     .badge-sub { font-size: 0.75rem; color: #666; }
@@ -623,7 +623,7 @@ import { AuthService } from '../../service/auth';
     .modal-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
     .modal-box { background: white; border-radius: 16px; padding: 24px; width: 90%; max-width: 560px; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #1a237e; }
+    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f766e; }
     .form-row { display: flex; gap: 12px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     .full-width { width: 100%; margin-bottom: 8px; }
@@ -725,26 +725,30 @@ export class Leaves implements OnInit {
     description: ['']
   });
 
+  constructor() {
+    afterNextRender(() => {
+      this.loadDepartments();
+      this.loadAllDesignations();
+      this.loadLeaveTypes();
+      this.loadMyBalances();
+      this.loadAllBalances();
+      this.loadLeaves();
+      if (this.authService.isAdminOrHR()) {
+        this.loadDeptPolicies();
+      }
+    });
+  }
+
   ngOnInit(): void {
     if (!this.authService.isAdminOrHR() && !this.authService.isManager()) {
       this.balanceDisplayedColumns = ['employee', 'casual', 'sick', 'earned', 'unpaid'];
-    }
-
-    this.loadDepartments();
-    this.loadAllDesignations();
-    this.loadLeaveTypes();
-    this.loadMyBalances();
-    this.loadAllBalances();
-    this.loadLeaves();
-    if (this.authService.isAdminOrHR()) {
-      this.loadDeptPolicies();
     }
   }
 
   setTab(tab: 'balances' | 'policies' | 'requests'): void {
     this.activeTab = tab;
     if (tab === 'policies') this.loadDeptPolicies();
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
 
@@ -764,7 +768,7 @@ export class Leaves implements OnInit {
       this.deptService.getAll().subscribe({
         next: (res: any) => {
           this.departments = res?.data || (Array.isArray(res) ? res : []);
-          this.cdr.markForCheck();
+          this.cdr.detectChanges();
         }
       });
     }
@@ -776,7 +780,7 @@ export class Leaves implements OnInit {
         next: (res: any) => {
           this.allDesignations = res?.data || (Array.isArray(res) ? res : []);
           this.filteredDesignations = [...this.allDesignations];
-          this.cdr.markForCheck();
+          this.cdr.detectChanges();
         }
       });
     }
@@ -784,16 +788,16 @@ export class Leaves implements OnInit {
 
   loadLeaveTypes(): void {
     this.isLeaveTypesLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.leaveService.getTypes().pipe(
       finalize(() => {
         this.isLeaveTypesLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.leaveTypes = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -802,7 +806,7 @@ export class Leaves implements OnInit {
     this.leaveService.getBalance(this.selectedYear).subscribe({
       next: (res: any) => {
         this.myBalances = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -816,7 +820,7 @@ export class Leaves implements OnInit {
     if (!this.authService.isAdminOrHR() && !this.authService.isManager()) return;
 
     this.isBalancesLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     const filters: any = { year: this.selectedYear };
     if (this.searchQuery) filters.search = this.searchQuery;
@@ -825,16 +829,16 @@ export class Leaves implements OnInit {
     this.leaveService.getAllBalances(filters).pipe(
       finalize(() => {
         this.isBalancesLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.allBalances = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         this.allBalances = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -842,7 +846,7 @@ export class Leaves implements OnInit {
   loadPolicies(): void {
     if (!this.authService.isAdminOrHR()) return;
     this.isPoliciesLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     const filters: any = { year: this.selectedYear };
     if (this.policySearchQuery) filters.search = this.policySearchQuery;
@@ -851,36 +855,36 @@ export class Leaves implements OnInit {
     this.policyService.getPolicies(filters).pipe(
       finalize(() => {
         this.isPoliciesLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.policies = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         this.policies = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   loadLeaves(): void {
     this.isLeavesLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.leaveService.getAll().pipe(
       finalize(() => {
         this.isLeavesLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.leaveRequests = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         this.leaveRequests = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -905,7 +909,7 @@ export class Leaves implements OnInit {
   loadDeptPolicies(): void {
     if (!this.authService.isAdminOrHR()) return;
     this.isPoliciesLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     const filters: any = { year: this.selectedYear };
     if (this.policySearchQuery) filters.search = this.policySearchQuery;
@@ -913,16 +917,16 @@ export class Leaves implements OnInit {
     this.deptPolicyService.getPolicies(filters).pipe(
       finalize(() => {
         this.isPoliciesLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.deptPolicies = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         this.deptPolicies = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -940,7 +944,7 @@ export class Leaves implements OnInit {
     this.deptPolicyForm.get('department_id')?.enable();
     this.deptPolicyForm.get('leave_year')?.enable();
     this.showDeptPolicyModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   editDeptPolicy(p: any): void {
@@ -956,19 +960,19 @@ export class Leaves implements OnInit {
     this.deptPolicyForm.get('department_id')?.disable();
     this.deptPolicyForm.get('leave_year')?.disable();
     this.showDeptPolicyModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeDeptPolicyModal(): void {
     this.showDeptPolicyModal = false;
     this.editingDeptPolicy = null;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   submitDeptPolicy(): void {
     if (this.deptPolicyForm.invalid) return;
     this.isSubmittingDeptPolicy = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     const val = this.deptPolicyForm.getRawValue();
     const req$ = this.editingDeptPolicy
@@ -978,7 +982,7 @@ export class Leaves implements OnInit {
     req$.pipe(
       finalize(() => {
         this.isSubmittingDeptPolicy = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -991,7 +995,7 @@ export class Leaves implements OnInit {
       error: (err: any) => {
         const errorMsg = err?.error?.message || 'Failed to save department leave policy';
         this.snackBar.open(errorMsg, 'Close', { duration: 5000 });
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -1018,24 +1022,24 @@ export class Leaves implements OnInit {
     this.leaveForm.reset({ is_half_day: false });
     this.showApplyModal = true;
     if (this.leaveTypes.length === 0) this.loadLeaveTypes();
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeApplyModal(): void {
     this.showApplyModal = false;
     this.leaveForm.reset();
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   submitLeave(): void {
     if (this.leaveForm.invalid) return;
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     this.leaveService.apply(this.leaveForm.value).pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -1047,7 +1051,7 @@ export class Leaves implements OnInit {
       error: (err: any) => {
         const msg = err?.error?.message || 'Failed to submit leave application';
         this.snackBar.open(msg, 'Close', { duration: 4000 });
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -1064,7 +1068,7 @@ export class Leaves implements OnInit {
     });
     this.loadEmployeesForSelect();
     this.showSingleModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   openSingleModalForEmp(emp: any): void {
@@ -1083,13 +1087,13 @@ export class Leaves implements OnInit {
       this.onEmployeeSelectedInOverride(empId);
     }
     this.showSingleModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeSingleModal(): void {
     this.showSingleModal = false;
     this.currentEmployeePolicyInfo = null;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   onEmployeeSelectedInOverride(empId: number): void {
@@ -1101,11 +1105,11 @@ export class Leaves implements OnInit {
     this.policyService.getEmployeeCurrentPolicy(empId, year).subscribe({
       next: (res: any) => {
         this.currentEmployeePolicyInfo = res?.data || null;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         this.currentEmployeePolicyInfo = null;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -1123,7 +1127,7 @@ export class Leaves implements OnInit {
       this.empService.getAll().subscribe({
         next: (res: any) => {
           this.allEmployeesList = res?.data || (Array.isArray(res) ? res : []);
-          this.cdr.markForCheck();
+          this.cdr.detectChanges();
         }
       });
     }
@@ -1132,12 +1136,12 @@ export class Leaves implements OnInit {
   submitSingleAllocation(): void {
     if (this.singleForm.invalid) return;
     this.isSubmittingSingle = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     this.leaveService.allocateSingleBalance(this.singleForm.value).pipe(
       finalize(() => {
         this.isSubmittingSingle = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -1148,7 +1152,7 @@ export class Leaves implements OnInit {
       },
       error: (err: any) => {
         this.snackBar.open(err?.error?.message || 'Failed to update leave entitlement', 'Close', { duration: 4000 });
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -1168,7 +1172,7 @@ export class Leaves implements OnInit {
     this.loadEmployeesForSelect();
     this.showPolicyModal = true;
     this.triggerPreview();
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   editPolicy(p: any): void {
@@ -1191,14 +1195,14 @@ export class Leaves implements OnInit {
     if (p.department_id) this.onDeptSelectedInPolicy(p.department_id);
     this.showPolicyModal = true;
     this.triggerPreview();
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closePolicyModal(): void {
     this.showPolicyModal = false;
     this.editingPolicy = null;
     this.policyPreview = null;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   onScopeChange(): void {
@@ -1212,7 +1216,7 @@ export class Leaves implements OnInit {
       this.desigService.getAll(deptId).subscribe({
         next: (res: any) => {
           this.filteredDesignations = res?.data || (Array.isArray(res) ? res : []);
-          this.cdr.markForCheck();
+          this.cdr.detectChanges();
         }
       });
     } else {
@@ -1233,7 +1237,7 @@ export class Leaves implements OnInit {
     }).subscribe({
       next: (res: any) => {
         this.policyPreview = res?.data || null;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -1241,7 +1245,7 @@ export class Leaves implements OnInit {
   submitPolicy(): void {
     if (this.policyForm.invalid) return;
     this.isSubmittingPolicy = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     const val = this.policyForm.value;
     const req$ = this.editingPolicy
@@ -1251,7 +1255,7 @@ export class Leaves implements OnInit {
     req$.pipe(
       finalize(() => {
         this.isSubmittingPolicy = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -1263,7 +1267,7 @@ export class Leaves implements OnInit {
       },
       error: (err: any) => {
         this.snackBar.open(err?.error?.message || 'Failed to save leave policy', 'Close', { duration: 4000 });
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

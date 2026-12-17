@@ -1,13 +1,9 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
 import { MatTableModule } from '@angular/material/table';
-import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -22,88 +18,99 @@ import { MOCK_ATTENDANCE } from '../../mock-data';
   standalone: true,
   imports: [
     CommonModule, FormsModule, MatCardModule, MatTableModule,
-    MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule,
-    MatSelectModule, MatChipsModule, MatProgressSpinnerModule, MatSnackBarModule,
+    MatIconModule, MatChipsModule, MatProgressSpinnerModule, MatSnackBarModule,
     MatPaginatorModule
   ],
   template: `
-    <div class="page-container">
-      <!-- Section Header ALWAYS renders immediately -->
+    <div class="page-container att-page">
       <div class="section-header">
         <div>
-          <h2>Attendance Log</h2>
-          <p class="subtitle">Monitor daily check-ins, check-outs, work modes, and working hours</p>
+          <h2>{{ isEmployeeView ? 'My Attendance' : 'Attendance Log' }}</h2>
+          <p class="subtitle">
+            {{ isEmployeeView
+              ? 'Your check-ins, check-outs and working hours'
+              : 'Monitor daily check-ins, check-outs, work modes, and working hours' }}
+          </p>
+          <p class="period-chip" *ngIf="fromDate && toDate">
+            <mat-icon>date_range</mat-icon>
+            Showing: {{ fromDate | date:'mediumDate' }} – {{ toDate | date:'mediumDate' }}
+          </p>
         </div>
-        <div class="actions" *ngIf="authService.isEmployee()">
-          <mat-form-field appearance="outline" class="w-mode-select" *ngIf="!todayAtt?.check_in">
-            <mat-select [(ngModel)]="selectedWorkMode">
-              <mat-option value="Office"><mat-icon inline>business</mat-icon> Office</mat-option>
-              <mat-option value="Work From Home"><mat-icon inline>home</mat-icon> WFH</mat-option>
-              <mat-option value="Hybrid"><mat-icon inline>alt_route</mat-icon> Hybrid</mat-option>
-            </mat-select>
-          </mat-form-field>
-
-          <button mat-raised-button color="primary" (click)="doCheckIn()" [disabled]="todayAtt?.check_in || isSubmitting">
+        <div class="actions" *ngIf="isEmployeeView">
+          <select class="field" [(ngModel)]="selectedWorkMode" *ngIf="!todayAtt?.check_in" aria-label="Work mode">
+            <option value="Office">Office</option>
+            <option value="Work From Home">WFH</option>
+            <option value="Hybrid">Hybrid</option>
+          </select>
+          <button type="button" class="btn btn-primary" (click)="doCheckIn()" [disabled]="todayAtt?.check_in || isSubmitting">
             <mat-icon>login</mat-icon> Check In
           </button>
-          <button mat-raised-button color="accent" (click)="doCheckOut()" [disabled]="!todayAtt?.check_in || todayAtt?.check_out || isSubmitting">
+          <button type="button" class="btn btn-ghost" (click)="doCheckOut()" [disabled]="!todayAtt?.check_in || todayAtt?.check_out || isSubmitting">
             <mat-icon>logout</mat-icon> Check Out
           </button>
         </div>
       </div>
 
-      <!-- Filter Controls ALWAYS render immediately -->
       <mat-card class="filter-card">
-        <div class="filter-grid">
-          <mat-form-field appearance="outline" class="filter-item">
-            <mat-label>Search Employee</mat-label>
-            <input matInput [(ngModel)]="searchTerm" placeholder="Search by name or code..." (keyup.enter)="loadAttendance()">
-            <mat-icon matSuffix>search</mat-icon>
-          </mat-form-field>
+        <div class="filter-row" [class.employee-filters]="isEmployeeView">
+          @if (canSearchEmployees) {
+            <label class="field-wrap grow">
+              <span class="field-label">Search</span>
+              <input class="field" type="search" [(ngModel)]="searchTerm" placeholder="Name or code" (keyup.enter)="applyFilters()">
+            </label>
+          }
 
-          <mat-form-field appearance="outline" class="filter-item">
-            <mat-label>From Date</mat-label>
-            <input matInput type="date" [(ngModel)]="fromDate" (change)="loadAttendance()">
-          </mat-form-field>
+          @if (isEmployeeView) {
+            <label class="field-wrap">
+              <span class="field-label">Month</span>
+              <select class="field" [(ngModel)]="selectedMonthKey" (ngModelChange)="onMonthChange()">
+                <option *ngFor="let m of monthOptions" [value]="m.key">{{ m.label }}</option>
+              </select>
+            </label>
+          }
 
-          <mat-form-field appearance="outline" class="filter-item">
-            <mat-label>To Date</mat-label>
-            <input matInput type="date" [(ngModel)]="toDate" (change)="loadAttendance()">
-          </mat-form-field>
+          <label class="field-wrap">
+            <span class="field-label">From</span>
+            <input class="field" type="date" [(ngModel)]="fromDate" [max]="toDate || maxDate">
+          </label>
 
-          <mat-form-field appearance="outline" class="filter-item">
-            <mat-label>Status</mat-label>
-            <mat-select [(ngModel)]="selectedStatus" (selectionChange)="loadAttendance()">
-              <mat-option value="">All Statuses</mat-option>
-              <mat-option value="present">Present</mat-option>
-              <mat-option value="late">Late</mat-option>
-              <mat-option value="absent">Absent</mat-option>
-              <mat-option value="leave">Leave</mat-option>
-            </mat-select>
-          </mat-form-field>
+          <label class="field-wrap">
+            <span class="field-label">To</span>
+            <input class="field" type="date" [(ngModel)]="toDate" [min]="fromDate" [max]="maxDate">
+          </label>
 
-          <mat-form-field appearance="outline" class="filter-item">
-            <mat-label>Work Mode</mat-label>
-            <mat-select [(ngModel)]="selectedWorkModeFilter" (selectionChange)="loadAttendance()">
-              <mat-option value="">All Work Modes</mat-option>
-              <mat-option value="Office">Office</mat-option>
-              <mat-option value="Work From Home">Work From Home</mat-option>
-              <mat-option value="Hybrid">Hybrid</mat-option>
-            </mat-select>
-          </mat-form-field>
+          <label class="field-wrap">
+            <span class="field-label">Status</span>
+            <select class="field" [(ngModel)]="selectedStatus">
+              <option value="">All</option>
+              <option value="present">Present</option>
+              <option value="late">Late</option>
+              <option value="absent">Absent</option>
+              <option value="leave">Leave</option>
+            </select>
+          </label>
+
+          <label class="field-wrap">
+            <span class="field-label">Work Mode</span>
+            <select class="field" [(ngModel)]="selectedWorkModeFilter">
+              <option value="">All</option>
+              <option value="Office">Office</option>
+              <option value="Work From Home">WFH</option>
+              <option value="Hybrid">Hybrid</option>
+            </select>
+          </label>
 
           <div class="filter-actions">
-            <button mat-flat-button color="primary" (click)="loadAttendance()">
+            <button type="button" class="btn btn-primary" (click)="applyFilters()">
               <mat-icon>filter_list</mat-icon> Apply
             </button>
-            <button mat-stroked-button (click)="resetFilters()">
+            <button type="button" class="btn btn-ghost" (click)="resetFilters()">
               <mat-icon>refresh</mat-icon> Reset
             </button>
           </div>
         </div>
       </mat-card>
 
-      <!-- Table View Card with inline loading indicator -->
       <mat-card class="table-card">
         <div class="inline-loader" *ngIf="isAttendanceLoading">
           <mat-spinner diameter="32"></mat-spinner>
@@ -122,7 +129,7 @@ import { MOCK_ATTENDANCE } from '../../mock-data';
               <td mat-cell *matCellDef="let a">
                 <div class="emp-cell">
                   <span class="emp-name">{{a.employee_name || 'Self'}}</span>
-                  <span class="emp-sub">{{a.employee_code || 'N/A'}} • {{a.department_name || 'Engineering'}}</span>
+                  <span class="emp-sub">{{a.employee_code || 'N/A'}} • {{a.department_name || '—'}}</span>
                 </div>
               </td>
             </ng-container>
@@ -166,7 +173,7 @@ import { MOCK_ATTENDANCE } from '../../mock-data';
 
           <div class="no-records-msg" *ngIf="!isAttendanceLoading && attendanceRecords.length === 0">
             <mat-icon>info</mat-icon>
-            <p>No attendance records match your filter criteria.</p>
+            <p>No attendance records for this period.</p>
           </div>
 
           <mat-paginator
@@ -180,34 +187,130 @@ import { MOCK_ATTENDANCE } from '../../mock-data';
     </div>
   `,
   styles: [`
-    .subtitle { color: #666; font-size: 0.875rem; margin: 4px 0 0; }
+    .subtitle { color: #64748b; font-size: 0.85rem; margin: 4px 0 0; }
+    .period-chip {
+      display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
+      padding: 5px 10px; border-radius: 8px; background: #f0fdfa; color: #0f766e;
+      font-size: 0.75rem; font-weight: 650;
+    }
+    .period-chip mat-icon { font-size: 15px; width: 15px; height: 15px; }
     .inline-loader { display: flex; align-items: center; gap: 12px; padding: 16px; color: #555; background: #fafafa; }
-    .actions { display: flex; gap: 12px; align-items: center; }
-    .w-mode-select { max-width: 140px; margin-bottom: -1.25em; }
-    
-    .filter-card { border-radius: 12px !important; margin-bottom: 20px; padding: 16px; }
-    .filter-grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-    .filter-item { flex: 1; min-width: 150px; }
-    .filter-item ::ng-deep .mat-mdc-form-field-subscript-wrapper { display: none; }
-    .filter-actions { display: flex; gap: 8px; }
 
-    .table-card { border-radius: 12px !important; overflow: hidden; }
+    .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .actions .field { width: 130px; }
+
+    .field-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1 1 120px;
+      max-width: 180px;
+      min-width: 120px;
+    }
+    .field-wrap.grow { flex: 1.4 1 180px; max-width: 240px; }
+    .filter-row.employee-filters .field-wrap { max-width: 160px; }
+    .field-label {
+      font-size: 0.7rem;
+      font-weight: 650;
+      color: #64748b;
+      letter-spacing: 0.02em;
+      line-height: 1;
+    }
+    .field {
+      box-sizing: border-box;
+      width: 100%;
+      height: 36px;
+      margin: 0;
+      padding: 0 10px;
+      border: 1px solid #d0d7e2;
+      border-radius: 10px;
+      background: #fff;
+      color: #0f172a;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 500;
+      outline: none;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+    select.field {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      padding-right: 28px;
+      cursor: pointer;
+    }
+    .field:hover { border-color: #94a3b8; }
+    .field:focus {
+      border-color: #0f766e;
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+    }
+    input[type="date"].field { padding-right: 8px; }
+
+    .btn {
+      box-sizing: border-box;
+      height: 36px;
+      min-width: 92px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 650;
+      cursor: pointer;
+      white-space: nowrap;
+      line-height: 1;
+    }
+    .btn mat-icon { font-size: 16px; width: 16px; height: 16px; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #0f766e; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #0d9488; }
+    .btn-ghost { background: #fff; color: #334155; border-color: #d0d7e2; }
+    .btn-ghost:hover:not(:disabled) { background: #f8fafc; }
+
+    .filter-card { border-radius: 14px !important; margin-bottom: 20px; padding: 14px !important; }
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 12px;
+      align-items: flex-end;
+    }
+    .filter-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex: 0 0 auto;
+    }
+
+    .table-card { border-radius: 14px !important; overflow: hidden; }
     .full-width-table { width: 100%; }
     .emp-cell { display: flex; flex-direction: column; }
     .emp-name { font-weight: 600; color: #333; }
     .emp-sub { font-size: 0.75rem; color: #777; }
-    .hours-val { font-weight: 600; color: #1a237e; }
+    .hours-val { font-weight: 600; color: #0f766e; }
 
-    .work-mode-badge { display: inline-block; padding: 4px 10px; border-radius: 16px; font-size: 0.75rem; font-weight: 600; }
-    .wm-office { background-color: #e8eaf6; color: #1a237e; }
+    .work-mode-badge { display: inline-block; padding: 4px 10px; border-radius: 8px; font-size: 0.75rem; font-weight: 600; }
+    .wm-office { background-color: #f0fdfa; color: #0f766e; }
     .wm-wfh { background-color: #e8f5e9; color: #2e7d32; }
     .wm-hybrid { background-color: #fff3e0; color: #e65100; }
 
     .no-records-msg { text-align: center; padding: 32px; color: #777; }
     .no-records-msg mat-icon { font-size: 36px; height: 36px; width: 36px; margin-bottom: 8px; color: #aaa; }
+
+    @media (max-width: 700px) {
+      .field-wrap, .filter-row.employee-filters .field-wrap, .field-wrap.grow {
+        max-width: none; flex: 1 1 100%;
+      }
+      .filter-actions { width: 100%; }
+      .filter-actions .btn { flex: 1; }
+    }
   `]
 })
-export class Attendance implements OnInit {
+export class Attendance {
   authService = inject(AuthService);
   private attService = inject(AttendanceService);
   private snackBar = inject(MatSnackBar);
@@ -221,18 +324,86 @@ export class Attendance implements OnInit {
   searchTerm = '';
   fromDate = '';
   toDate = '';
+  maxDate = '';
   selectedStatus = '';
   selectedWorkModeFilter = '';
   selectedWorkMode: 'Office' | 'Work From Home' | 'Hybrid' = 'Office';
+  selectedMonthKey = '';
+  monthOptions: { key: string; label: string; from: string; to: string }[] = [];
 
   pageIndex = 0;
   pageSize = 10;
   totalRecords = 0;
 
-  displayedColumns = ['date', 'employee', 'work_mode', 'check_in', 'check_out', 'hours', 'status'];
+  displayedColumns: string[] = [];
 
-  ngOnInit(): void {
-    this.loadTodayAttendance();
+  get isEmployeeView(): boolean {
+    return this.authService.isEmployee();
+  }
+
+  get canSearchEmployees(): boolean {
+    if (this.isEmployeeView) return false;
+    return this.authService.isAdminOrHR() || this.authService.isManager();
+  }
+
+  constructor() {
+    this.initDateDefaults();
+
+    afterNextRender(() => {
+      this.displayedColumns = this.isEmployeeView
+        ? ['date', 'work_mode', 'check_in', 'check_out', 'hours', 'status']
+        : ['date', 'employee', 'work_mode', 'check_in', 'check_out', 'hours', 'status'];
+      this.loadTodayAttendance();
+      this.loadAttendance();
+      this.cdr.detectChanges();
+    });
+  }
+
+  private initDateDefaults(): void {
+    const now = new Date();
+    this.maxDate = this.toIsoDate(now);
+    this.monthOptions = this.buildMonthOptions(now);
+    this.selectedMonthKey = this.monthOptions[0]?.key || '';
+    const current = this.monthOptions[0];
+    if (current) {
+      this.fromDate = current.from;
+      this.toDate = current.to;
+    }
+  }
+
+  private buildMonthOptions(now: Date) {
+    const options: { key: string; label: string; from: string; to: string }[] = [];
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const year = d.getFullYear();
+      const month = d.getMonth();
+      const from = this.toIsoDate(new Date(year, month, 1));
+      const lastDay = new Date(year, month + 1, 0);
+      const to = i === 0 ? this.toIsoDate(now) : this.toIsoDate(lastDay);
+      const label = d.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+      options.push({ key: `${year}-${String(month + 1).padStart(2, '0')}`, label, from, to });
+    }
+    return options;
+  }
+
+  private toIsoDate(d: Date): string {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  onMonthChange(): void {
+    const selected = this.monthOptions.find(m => m.key === this.selectedMonthKey);
+    if (!selected) return;
+    this.fromDate = selected.from;
+    this.toDate = selected.to;
+    this.pageIndex = 0;
+    this.loadAttendance();
+  }
+
+  applyFilters(): void {
+    this.pageIndex = 0;
     this.loadAttendance();
   }
 
@@ -245,23 +416,26 @@ export class Attendance implements OnInit {
             this.selectedWorkMode = res.data.work_mode;
           }
         }
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   loadAttendance(): void {
     this.isAttendanceLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     const filters: any = {
       page: this.pageIndex + 1,
       limit: this.pageSize
     };
 
-    if (this.searchTerm) filters.search = this.searchTerm;
+    // Employees can only see their own data (backend also enforces this)
+    if (this.canSearchEmployees && this.searchTerm) {
+      filters.search = this.searchTerm;
+    }
     if (this.fromDate) filters.from_date = this.fromDate;
     if (this.toDate) filters.to_date = this.toDate;
     if (this.selectedStatus) filters.status = this.selectedStatus;
@@ -270,7 +444,7 @@ export class Attendance implements OnInit {
     this.attService.getAll(filters).pipe(
       finalize(() => {
         this.isAttendanceLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -281,25 +455,33 @@ export class Attendance implements OnInit {
           this.attendanceRecords = res;
           this.totalRecords = res.length;
         }
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        if (this.attendanceRecords.length === 0) {
+        // Never fall back to mock multi-employee data for employees
+        if (this.canSearchEmployees && this.attendanceRecords.length === 0) {
           this.attendanceRecords = MOCK_ATTENDANCE;
           this.totalRecords = MOCK_ATTENDANCE.length;
+        } else if (this.isEmployeeView) {
+          this.attendanceRecords = [];
+          this.totalRecords = 0;
         }
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   resetFilters(): void {
     this.searchTerm = '';
-    this.fromDate = '';
-    this.toDate = '';
     this.selectedStatus = '';
     this.selectedWorkModeFilter = '';
     this.pageIndex = 0;
+    this.selectedMonthKey = this.monthOptions[0]?.key || '';
+    const current = this.monthOptions[0];
+    if (current) {
+      this.fromDate = current.from;
+      this.toDate = current.to;
+    }
     this.loadAttendance();
   }
 
@@ -319,11 +501,11 @@ export class Attendance implements OnInit {
 
   doCheckIn(): void {
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.attService.checkIn(this.selectedWorkMode).pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -332,18 +514,18 @@ export class Attendance implements OnInit {
         this.loadAttendance();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   doCheckOut(): void {
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.attService.checkOut().pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -352,7 +534,7 @@ export class Attendance implements OnInit {
         this.loadAttendance();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

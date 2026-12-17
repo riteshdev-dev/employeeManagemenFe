@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -103,7 +103,7 @@ import { AuthService } from '../../service/auth';
     .inline-loader { display: flex; align-items: center; gap: 12px; padding: 20px; color: #555; }
     .dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
     .dept-card { border-radius: 12px !important; }
-    .dept-icon { width: 44px; height: 44px; border-radius: 10px; background: #e8eaf6; color: #1a237e; display: flex; align-items: center; justify-content: center; margin-right: 12px; }
+    .dept-icon { width: 44px; height: 44px; border-radius: 10px; background: #f0fdfa; color: #0f766e; display: flex; align-items: center; justify-content: center; margin-right: 12px; }
     .dept-content { padding-top: 12px; font-size: 0.875rem; color: #555; }
 
     .no-records-card { grid-column: 1 / -1; text-align: center; padding: 48px; background: white; border-radius: 12px; color: #777; }
@@ -112,12 +112,12 @@ import { AuthService } from '../../service/auth';
     .modal-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
     .modal-box { background: white; border-radius: 16px; padding: 24px; width: 90%; max-width: 480px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #1a237e; }
+    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f766e; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     .full-width { width: 100%; margin-bottom: 8px; }
   `]
 })
-export class Departments implements OnInit {
+export class Departments {
   authService = inject(AuthService);
   private deptService = inject(DepartmentService);
   private fb = inject(FormBuilder);
@@ -135,26 +135,28 @@ export class Departments implements OnInit {
     description: ['']
   });
 
-  ngOnInit(): void {
-    this.loadData();
+  constructor() {
+    afterNextRender(() => {
+      this.loadData();
+    });
   }
 
   loadData(): void {
     this.isDeptsLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.deptService.getAll().pipe(
       finalize(() => {
         this.isDeptsLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.departments = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         if (this.departments.length === 0) this.departments = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -163,19 +165,19 @@ export class Departments implements OnInit {
     this.editingDept = dept || null;
     if (dept) this.deptForm.patchValue(dept); else this.deptForm.reset();
     this.showModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeModal(): void {
     this.showModal = false;
     this.deptForm.reset();
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   save(): void {
     if (this.deptForm.invalid) return;
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     const val = this.deptForm.value;
 
     const req$ = this.editingDept
@@ -185,7 +187,7 @@ export class Departments implements OnInit {
     req$.pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -194,7 +196,7 @@ export class Departments implements OnInit {
         this.loadData();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -204,10 +206,10 @@ export class Departments implements OnInit {
       next: (res: any) => {
         dept.status = res?.data?.status || (dept.status === 'active' ? 'inactive' : 'active');
         this.snackBar.open(`Status updated`, 'Close', { duration: 3000 });
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

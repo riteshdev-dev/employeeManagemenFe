@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -242,8 +242,8 @@ import { AuthService } from '../../service/auth';
     .table-card { border-radius: 12px !important; overflow: hidden; }
     .full-width-table { width: 100%; }
     .emp-cell { display: flex; align-items: center; gap: 12px; }
-    .emp-avatar { width: 36px; height: 36px; border-radius: 50%; background: #1a237e; color: white; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; }
-    .emp-name { font-size: 0.9rem; color: #1a237e; }
+    .emp-avatar { width: 36px; height: 36px; border-radius: 50%; background: #0f766e; color: white; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; }
+    .emp-name { font-size: 0.9rem; color: #0f766e; }
     .emp-email { font-size: 0.75rem; color: #666; }
 
     .no-records-msg { text-align: center; padding: 32px; color: #777; }
@@ -252,7 +252,7 @@ import { AuthService } from '../../service/auth';
     .modal-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
     .modal-box { background: white; border-radius: 16px; padding: 24px; width: 90%; max-width: 600px; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #1a237e; }
+    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f766e; }
     .form-row { display: flex; gap: 12px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 16px; }
   `]
@@ -295,15 +295,20 @@ export class Employees implements OnInit {
     salary: [0]
   });
 
+  constructor() {
+    afterNextRender(() => {
+      this.loadDepartments();
+      this.loadManagers();
+      this.loadEmployees();
+    });
+  }
+
   ngOnInit(): void {
     if (this.authService.isAdminOrHR()) {
       this.displayedColumns = ['employee', 'code', 'department', 'designation', 'manager', 'joining', 'status', 'actions'];
     } else {
       this.displayedColumns = ['employee', 'code', 'department', 'designation', 'joining', 'status', 'actions'];
     }
-    this.loadDepartments();
-    this.loadManagers();
-    this.loadEmployees();
   }
 
   getInitials(first?: string, last?: string): string {
@@ -316,7 +321,7 @@ export class Employees implements OnInit {
     this.deptService.getAll().subscribe({
       next: (res: any) => {
         this.departments = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -326,7 +331,7 @@ export class Employees implements OnInit {
       this.empService.getManagers().subscribe({
         next: (res: any) => {
           this.managers = res?.data || (Array.isArray(res) ? res : []);
-          this.cdr.markForCheck();
+          this.cdr.detectChanges();
         }
       });
     }
@@ -337,7 +342,7 @@ export class Employees implements OnInit {
       this.desigService.getAll(deptId).subscribe({
         next: (res: any) => {
           this.designations = res?.data || (Array.isArray(res) ? res : []);
-          this.cdr.markForCheck();
+          this.cdr.detectChanges();
         }
       });
     }
@@ -345,7 +350,7 @@ export class Employees implements OnInit {
 
   loadEmployees(): void {
     this.isEmployeesLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     const filters: any = {};
     if (this.searchQuery) filters.search = this.searchQuery;
     if (this.selectedDept) filters.department_id = this.selectedDept;
@@ -354,16 +359,16 @@ export class Employees implements OnInit {
     this.empService.getAll(filters).pipe(
       finalize(() => {
         this.isEmployeesLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.employees = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         this.employees = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -379,7 +384,7 @@ export class Employees implements OnInit {
     this.editingEmp = null;
     this.empForm.reset();
     this.showModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   openEditModal(emp: any): void {
@@ -397,18 +402,18 @@ export class Employees implements OnInit {
     });
     if (emp.department_id) this.onDeptChange(emp.department_id);
     this.showModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeModal(): void {
     this.showModal = false;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   saveEmployee(): void {
     if (this.empForm.invalid) return;
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     const val = this.empForm.value;
 
     const req$ = this.editingEmp
@@ -418,7 +423,7 @@ export class Employees implements OnInit {
     req$.pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -427,7 +432,7 @@ export class Employees implements OnInit {
         this.loadEmployees();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -439,7 +444,7 @@ export class Employees implements OnInit {
         this.loadEmployees();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

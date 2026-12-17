@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectorRef, NgZone, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -13,8 +13,8 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatTableModule } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { Observable } from 'rxjs';
-import { finalize } from 'rxjs/operators';
+import { Observable, of, TimeoutError } from 'rxjs';
+import { catchError, finalize, timeout } from 'rxjs/operators';
 import { DashboardService } from '../../services/dashboard.service';
 import { AttendanceService } from '../../services/attendance.service';
 import { NotificationService } from '../../services/notification.service';
@@ -32,16 +32,10 @@ import { AuthService } from '../../service/auth';
   template: `
     <div class="page-container">
 
-      <!-- Loading Bar -->
-      <div class="inline-loader" *ngIf="isDashboardLoading">
-        <mat-spinner diameter="32"></mat-spinner>
-        <span>Refreshing {{roleLabel}} Dashboard...</span>
-      </div>
-
       <!-- Welcome Banner -->
       <div class="welcome-banner">
         <div class="banner-text">
-          <h2>Welcome back, {{userName}} 👋</h2>
+          <h2>Welcome back, {{userName}}</h2>
           <p class="subtitle">{{welcomeSubtitle}}</p>
         </div>
         <div class="role-badge">
@@ -49,10 +43,19 @@ import { AuthService } from '../../service/auth';
         </div>
       </div>
 
+      <!-- Real loader: only until first successful data bind -->
+      <div class="inline-loader" *ngIf="isDashboardLoading && !hasDashboardData">
+        <mat-spinner diameter="36"></mat-spinner>
+        <div>
+          <strong>Loading your dashboard…</strong>
+          <p>Fetching attendance, leaves, tasks and notifications</p>
+        </div>
+      </div>
+
       <!-- ================================================================= -->
       <!-- 1. EMPLOYEE DASHBOARD -->
       <!-- ================================================================= -->
-      <div *ngIf="authService.isEmployee()">
+      <div *ngIf="authService.isEmployee() && hasDashboardData">
         <!-- Attendance & Work Mode Card -->
         <mat-card class="content-card margin-top-sm">
           <mat-card-header>
@@ -257,7 +260,7 @@ import { AuthService } from '../../service/auth';
       <!-- ================================================================= -->
       <!-- 2. MANAGER DASHBOARD -->
       <!-- ================================================================= -->
-      <div *ngIf="authService.isManager()">
+      <div *ngIf="authService.isManager() && hasDashboardData">
         <!-- Manager Team Summary Stat Cards -->
         <div class="stat-grid margin-top-sm">
           <mat-card class="stat-card">
@@ -418,7 +421,7 @@ import { AuthService } from '../../service/auth';
       <!-- ================================================================= -->
       <!-- 3. HR DASHBOARD -->
       <!-- ================================================================= -->
-      <div *ngIf="authService.isHR()">
+      <div *ngIf="authService.isHR() && hasDashboardData">
         <div class="stat-grid margin-top-sm">
           <mat-card class="stat-card">
             <mat-card-content>
@@ -525,7 +528,7 @@ import { AuthService } from '../../service/auth';
       <!-- ================================================================= -->
       <!-- 4. ADMIN DASHBOARD -->
       <!-- ================================================================= -->
-      <div *ngIf="authService.isAdmin()">
+      <div *ngIf="authService.isAdmin() && hasDashboardData">
         <!-- SECTION 1: Header Bar with Live Date & Refresh -->
         <div class="admin-header-bar margin-top-sm">
           <div class="header-date">
@@ -1023,39 +1026,49 @@ import { AuthService } from '../../service/auth';
     </div>
   `,
   styles: [`
-    .welcome-banner { background: white; border-radius: 12px; padding: 24px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,0.04); flex-wrap: wrap; gap: 16px; }
-    .welcome-banner h2 { font-size: 1.5rem; font-weight: 700; color: #1a237e; margin: 0; }
-    .subtitle { color: #666; font-size: 0.875rem; margin: 4px 0 0; }
-    .chip-role { background: #e8eaf6 !important; color: #1a237e !important; font-weight: 700; text-transform: uppercase; }
+    .welcome-banner {
+      background: linear-gradient(135deg, #ffffff 0%, #f0fdfa 100%);
+      border: 1px solid #e2e8f0; border-radius: 16px; padding: 26px 28px; margin-bottom: 18px;
+      display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 1px 2px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.04);
+      flex-wrap: wrap; gap: 16px;
+    }
+    .welcome-banner h2 { font-size: 1.55rem; font-weight: 800; color: #0f172a; margin: 0; letter-spacing: -0.03em; }
+    .subtitle { color: #64748b; font-size: 0.9rem; margin: 6px 0 0; }
+    .chip-role { background: #f0fdfa !important; color: #0f766e !important; font-weight: 700; text-transform: uppercase; }
 
     .margin-top-sm { margin-top: 12px; }
     .margin-top { margin-top: 20px; }
 
-    .inline-loader { display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: #555; background: #e8eaf6; border-radius: 8px; margin-bottom: 16px; }
-
+    .inline-loader {
+      display: flex; align-items: flex-start; gap: 14px; padding: 20px 18px;
+      margin-bottom: 16px; border-radius: 14px; border: 1px solid #99f6e4; background: #f0fdfa; color: #0f766e;
+    }
+    .inline-loader strong { display: block; font-size: 0.95rem; }
+    .inline-loader p { margin: 4px 0 0; font-size: 0.8rem; color: #64748b; font-weight: 500; }
     .att-card-body { padding: 16px 20px; }
     .att-status-grid { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
     .att-stat { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
     .att-stat .label { font-size: 0.75rem; color: #777; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
     .att-stat .val { font-size: 1.1rem; font-weight: 700; color: #333; }
-    .att-stat .val.highlight { color: #1a237e; }
+    .att-stat .val.highlight { color: #0f766e; }
     .w-mode-select { max-width: 160px; }
     .w-mode-select ::ng-deep .mat-mdc-form-field-subscript-wrapper { display: none; }
-    .chip-work-mode { background-color: #e8eaf6 !important; color: #1a237e !important; font-weight: 600; }
+    .chip-work-mode { background-color: #f0fdfa !important; color: #0f766e !important; font-weight: 600; }
     .att-actions { display: flex; gap: 12px; align-items: center; }
 
     .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
     .stat-card { border-radius: 12px !important; }
     .stat-icon-row { display: flex; justify-content: space-between; align-items: center; }
-    .stat-number { font-size: 1.8rem; font-weight: 800; color: #1a237e; }
+    .stat-number { font-size: 1.8rem; font-weight: 800; color: #0f766e; }
     .stat-label { font-size: 0.85rem; color: #666; font-weight: 500; }
     .stat-icon { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: white; }
-    .bg-blue { background: #1a237e; }
+    .bg-blue { background: #0f766e; }
     .bg-green { background: #2e7d32; }
     .bg-orange { background: #e65100; }
-    .bg-purple { background: #6a1b9a; }
+    .bg-purple { background: #0f766e; }
     .bg-teal { background: #00796b; }
-    .bg-indigo { background: #303f9f; }
+    .bg-indigo { background: #0369a1; }
     .bg-red { background: #d32f2f; }
     .bg-amber { background: #f57c00; }
     .stat-footer { font-size: 0.75rem; color: #888; margin-top: 12px; }
@@ -1064,7 +1077,7 @@ import { AuthService } from '../../service/auth';
     .badge-neutral { color: #555; }
 
     .admin-header-bar { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 12px 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
-    .header-date { font-size: 0.95rem; color: #1a237e; display: flex; align-items: center; gap: 8px; }
+    .header-date { font-size: 0.95rem; color: #0f766e; display: flex; align-items: center; gap: 8px; }
 
     .quick-actions-flex { display: flex; flex-wrap: wrap; gap: 12px; }
 
@@ -1090,7 +1103,7 @@ import { AuthService } from '../../service/auth';
     .admin-table th { background: #f5f5f5; padding: 10px; color: #555; font-weight: 600; border-bottom: 2px solid #eee; }
     .admin-table td { padding: 10px; border-bottom: 1px solid #eee; color: #333; }
     .sub-code { font-size: 0.75rem; color: #777; }
-    .badge-leave-type { background: #e8eaf6; color: #1a237e; font-weight: 700; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; }
+    .badge-leave-type { background: #f0fdfa; color: #0f766e; font-weight: 700; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; }
     .reason-text { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: middle; }
     .btn-sm { font-size: 0.75rem !important; padding: 0 12px !important; height: 28px !important; line-height: 28px !important; }
     .margin-left-xs { margin-left: 6px; }
@@ -1098,7 +1111,7 @@ import { AuthService } from '../../service/auth';
     .payroll-summary-banner { display: flex; justify-content: space-around; background: #fafafa; padding: 12px; border-radius: 8px; border: 1px solid #eee; }
     .ps-stat { display: flex; flex-direction: column; text-align: center; }
     .ps-stat .lbl { font-size: 0.75rem; color: #777; font-weight: 600; text-transform: uppercase; }
-    .ps-stat .val { font-size: 1.1rem; font-weight: 700; color: #1a237e; }
+    .ps-stat .val { font-size: 1.1rem; font-weight: 700; color: #0f766e; }
 
     .task-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(85px, 1fr)); gap: 8px; }
     .ts-card { background: #f8f9fa; padding: 10px; border-radius: 8px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
@@ -1112,7 +1125,7 @@ import { AuthService } from '../../service/auth';
     .activity-feed-list { display: flex; flex-direction: column; gap: 10px; }
     .activity-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eee; }
     .activity-item:last-child { border-bottom: none; }
-    .act-icon { color: #3f51b5; font-size: 10px; margin-top: 4px; }
+    .act-icon { color: #0f766e; font-size: 10px; margin-top: 4px; }
     .act-body { flex: 1; }
     .act-body strong { font-size: 0.85rem; color: #222; }
     .act-desc { font-size: 0.78rem; color: #666; margin: 2px 0; }
@@ -1121,22 +1134,22 @@ import { AuthService } from '../../service/auth';
     .grid-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
     @media (max-width: 900px) { .grid-2col { grid-template-columns: 1fr; } }
     .content-card { border-radius: 12px !important; }
-    .title-icon { color: #1a237e; vertical-align: middle; margin-right: 8px; }
+    .title-icon { color: #0f766e; vertical-align: middle; margin-right: 8px; }
 
     .lb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .lb-item { background: #f8f9fa; border-radius: 8px; padding: 12px; }
     .lb-name { font-size: 0.8rem; color: #666; font-weight: 600; }
-    .lb-val { font-size: 1.25rem; font-weight: 700; color: #1a237e; margin-top: 2px; }
+    .lb-val { font-size: 1.25rem; font-weight: 700; color: #0f766e; margin-top: 2px; }
     .lb-sub { font-size: 0.75rem; font-weight: 400; color: #888; }
 
     .perf-box { display: flex; gap: 16px; align-items: center; background: #f4f5fa; padding: 14px; border-radius: 10px; }
-    .perf-rating { background: #1a237e; color: white; padding: 10px 14px; border-radius: 8px; text-align: center; }
+    .perf-rating { background: #0f766e; color: white; padding: 10px 14px; border-radius: 8px; text-align: center; }
     .perf-rating .score { font-size: 1.5rem; font-weight: 800; }
     .perf-rating .max { font-size: 0.75rem; opacity: 0.8; }
     .perf-meta p { margin: 4px 0 0; font-size: 0.85rem; color: #555; font-style: italic; }
 
     .task-list { display: flex; flex-direction: column; gap: 10px; }
-    .task-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #fafafa; border-radius: 8px; border-left: 3px solid #1a237e; }
+    .task-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #fafafa; border-radius: 8px; border-left: 3px solid #0f766e; }
     .task-info strong { font-size: 0.9rem; color: #222; }
     .task-desc { font-size: 0.8rem; color: #666; margin: 2px 0 4px; }
     .task-by { font-size: 0.75rem; color: #888; }
@@ -1145,13 +1158,13 @@ import { AuthService } from '../../service/auth';
     .notif-widget-list { display: flex; flex-direction: column; gap: 8px; }
     .notif-widget-item { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #eee; cursor: pointer; transition: background 0.2s; }
     .notif-widget-item:hover { background: #f5f5f5; }
-    .notif-widget-item.unread { background: #e8eaf6; border-left: 4px solid #1a237e; }
-    .nw-icon { color: #1a237e; }
+    .notif-widget-item.unread { background: #f0fdfa; border-left: 4px solid #0f766e; }
+    .nw-icon { color: #0f766e; }
     .nw-body { flex: 1; }
     .nw-body strong { font-size: 0.85rem; color: #222; display: block; }
     .nw-body p { font-size: 0.78rem; color: #555; margin: 2px 0; }
     .nw-time { font-size: 0.7rem; color: #888; }
-    .unread-dot { color: #3f51b5; font-size: 10px; height: 10px; width: 10px; }
+    .unread-dot { color: #0f766e; font-size: 10px; height: 10px; width: 10px; }
 
     .payslip-widget { background: #fafafa; padding: 14px; border-radius: 10px; border: 1px solid #eee; }
     .ps-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px dashed #ddd; }
@@ -1160,7 +1173,7 @@ import { AuthService } from '../../service/auth';
 
     .holiday-list { display: flex; flex-direction: column; gap: 10px; }
     .holiday-item { display: flex; align-items: center; gap: 12px; padding: 8px; background: #f8f9fa; border-radius: 8px; }
-    .h-date-box { background: #1a237e; color: white; padding: 4px 10px; border-radius: 6px; text-align: center; }
+    .h-date-box { background: #0f766e; color: white; padding: 4px 10px; border-radius: 6px; text-align: center; }
     .h-day { font-weight: 700; font-size: 1rem; }
     .h-month { font-size: 0.6rem; text-transform: uppercase; }
     .h-details { flex: 1; }
@@ -1170,19 +1183,19 @@ import { AuthService } from '../../service/auth';
     .chart-container { padding: 16px 8px; }
     .flex-chart { display: flex; align-items: flex-end; justify-content: space-between; height: 160px; padding: 0 12px; border-bottom: 2px solid #e0e0e0; }
     .chart-bar-item { display: flex; flex-direction: column; align-items: center; flex: 1; height: 100%; justify-content: flex-end; }
-    .bar-fill { width: 32px; background: linear-gradient(180deg, #3f51b5 0%, #1a237e 100%); border-radius: 6px 6px 0 0; position: relative; transition: height 0.5s ease; min-height: 15px; }
-    .bar-val { position: absolute; top: -18px; width: 100%; text-align: center; font-size: 0.68rem; font-weight: 700; color: #1a237e; }
+    .bar-fill { width: 32px; background: linear-gradient(180deg, #0f766e 0%, #0f766e 100%); border-radius: 6px 6px 0 0; position: relative; transition: height 0.5s ease; min-height: 15px; }
+    .bar-val { position: absolute; top: -18px; width: 100%; text-align: center; font-size: 0.68rem; font-weight: 700; color: #0f766e; }
     .bar-label { margin-top: 6px; font-size: 0.75rem; color: #666; }
 
     .dept-progress-list { display: flex; flex-direction: column; gap: 10px; }
     .dp-item { font-size: 0.85rem; }
     .dp-header { display: flex; justify-content: space-between; margin-bottom: 4px; color: #444; }
-    .dp-bar-bg { background: #e8eaf6; height: 8px; border-radius: 4px; overflow: hidden; }
-    .dp-bar-fill { background: #3f51b5; height: 100%; border-radius: 4px; }
+    .dp-bar-bg { background: #f0fdfa; height: 8px; border-radius: 4px; overflow: hidden; }
+    .dp-bar-fill { background: #0f766e; height: 100%; border-radius: 4px; }
 
     .list-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eee; }
     .list-item:last-child { border-bottom: none; }
-    .avatar-sm { width: 34px; height: 34px; border-radius: 50%; background: #1a237e; color: white; font-weight: 700; font-size: 0.8rem; display: flex; align-items: center; justify-content: center; }
+    .avatar-sm { width: 34px; height: 34px; border-radius: 50%; background: #0f766e; color: white; font-weight: 700; font-size: 0.8rem; display: flex; align-items: center; justify-content: center; }
     .item-details { flex: 1; }
     .item-title { font-weight: 600; font-size: 0.88rem; color: #333; }
     .item-sub { font-size: 0.75rem; color: #666; }
@@ -1198,16 +1211,22 @@ export class Dashboard implements OnInit {
   private leaveService = inject(LeaveService);
   private snackBar = inject(MatSnackBar);
   private cdr = inject(ChangeDetectorRef);
+  private ngZone = inject(NgZone);
 
   isDashboardLoading = false;
   isAttSubmitting = false;
   selectedWorkMode: 'Office' | 'Work From Home' | 'Hybrid' = 'Office';
   todayFormattedDate: string = '';
+  private loadingWatchdog: ReturnType<typeof setTimeout> | null = null;
 
   adminData: any = null;
   hrDashboardData: any = null;
   mgrDashboardData: any = null;
   empDashboardData: any = null;
+
+  get hasDashboardData(): boolean {
+    return !!(this.empDashboardData || this.mgrDashboardData || this.hrDashboardData || this.adminData);
+  }
 
   todayAtt: any = null;
   notifications: any[] = [];
@@ -1233,11 +1252,16 @@ export class Dashboard implements OnInit {
     return 'Here is an overview of your organization metrics, attendance, payroll trends, and audit activity.';
   }
 
+  constructor() {
+    afterNextRender(() => {
+      this.loadDashboard();
+      this.loadTodayAttendance();
+      this.loadNotifications();
+    });
+  }
+
   ngOnInit(): void {
     this.todayFormattedDate = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    this.loadDashboard();
-    this.loadTodayAttendance();
-    this.loadNotifications();
   }
 
   approveLeave(id: number): void {
@@ -1278,10 +1302,10 @@ export class Dashboard implements OnInit {
             this.selectedWorkMode = res.data.work_mode;
           }
         }
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -1290,19 +1314,20 @@ export class Dashboard implements OnInit {
     this.notificationService.getAll().subscribe({
       next: (res: any) => {
         this.notifications = (res?.data || []).slice(0, 5);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
     this.notificationService.unreadCount$.subscribe(c => {
       this.unreadCount = c;
-      this.cdr.markForCheck();
+      this.cdr.detectChanges();
     });
     this.notificationService.refreshCount();
   }
 
   loadDashboard(): void {
     this.isDashboardLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
+    this.armLoadingWatchdog();
 
     let req$: Observable<any>;
     if (this.authService.isEmployee()) {
@@ -1316,42 +1341,72 @@ export class Dashboard implements OnInit {
     }
 
     req$.pipe(
-      finalize(() => {
-        this.isDashboardLoading = false;
-        this.cdr.markForCheck();
-      })
+      timeout({ first: 15000 }),
+      catchError((err) => {
+        if (err instanceof TimeoutError || err?.name === 'TimeoutError') {
+          this.snackBar.open('Dashboard timed out. Tap Retry.', 'Retry', { duration: 5000 })
+            .onAction().subscribe(() => this.loadDashboard());
+        } else {
+          this.snackBar.open(err?.error?.message || 'Failed to load dashboard', 'Retry', { duration: 5000 })
+            .onAction().subscribe(() => this.loadDashboard());
+        }
+        return of(null);
+      }),
+      finalize(() => this.finishLoading())
     ).subscribe({
       next: (res: any) => {
-        const d = res?.data || res;
-        if (d) {
+        if (!res) return;
+        const d = res.data !== undefined ? res.data : res;
+        if (!d || typeof d !== 'object') return;
+
+        this.ngZone.run(() => {
           if (this.authService.isEmployee()) {
             this.empDashboardData = d;
-            if (d.todayAttendance) this.todayAtt = d.todayAttendance;
-            if (d.latestNotifications?.length) this.notifications = d.latestNotifications;
-            if (d.upcomingHolidays?.length) this.upcomingHolidays = d.upcomingHolidays;
+            this.todayAtt = d.todayAttendance || this.todayAtt;
+            this.notifications = Array.isArray(d.latestNotifications) ? d.latestNotifications : (this.notifications || []);
+            this.upcomingHolidays = Array.isArray(d.upcomingHolidays) ? d.upcomingHolidays : [];
+            if (typeof d.unreadNotifications === 'number') this.unreadCount = d.unreadNotifications;
           } else if (this.authService.isManager()) {
             this.mgrDashboardData = d;
-            if (d.notifications?.length) this.notifications = d.notifications;
-            if (d.upcomingHolidays?.length) this.upcomingHolidays = d.upcomingHolidays;
+            this.notifications = Array.isArray(d.notifications) ? d.notifications : (this.notifications || []);
+            this.upcomingHolidays = Array.isArray(d.upcomingHolidays) ? d.upcomingHolidays : [];
           } else if (this.authService.isHR()) {
             this.hrDashboardData = d;
-            if (d.notifications?.length) this.notifications = d.notifications;
-            if (d.upcomingHolidays?.length) this.upcomingHolidays = d.upcomingHolidays;
-            if (d.announcements?.length) this.announcements = d.announcements;
+            this.notifications = Array.isArray(d.notifications) ? d.notifications : (this.notifications || []);
+            this.upcomingHolidays = Array.isArray(d.upcomingHolidays) ? d.upcomingHolidays : [];
+            this.announcements = Array.isArray(d.announcements) ? d.announcements : [];
           } else {
             this.adminData = d;
-            if (d.monthlyPayrollData?.length) this.payrollData = d.monthlyPayrollData;
-            if (d.upcomingHolidays?.length) this.upcomingHolidays = d.upcomingHolidays;
-            if (d.notifications?.length) this.notifications = d.notifications;
-            if (d.announcements?.length) this.announcements = d.announcements;
+            this.payrollData = Array.isArray(d.monthlyPayrollData) ? d.monthlyPayrollData : [];
+            this.upcomingHolidays = Array.isArray(d.upcomingHolidays) ? d.upcomingHolidays : [];
+            this.notifications = Array.isArray(d.notifications) ? d.notifications : (this.notifications || []);
+            this.announcements = Array.isArray(d.announcements) ? d.announcements : [];
           }
-        }
-        this.cdr.markForCheck();
-      },
-      error: () => {
-        this.cdr.markForCheck();
+          this.isDashboardLoading = false;
+          this.cdr.detectChanges();
+        });
       }
     });
+  }
+
+  private finishLoading(): void {
+    this.clearLoadingWatchdog();
+    this.ngZone.run(() => {
+      this.isDashboardLoading = false;
+      this.cdr.detectChanges();
+    });
+  }
+
+  private armLoadingWatchdog(): void {
+    this.clearLoadingWatchdog();
+    this.loadingWatchdog = setTimeout(() => this.finishLoading(), 8500);
+  }
+
+  private clearLoadingWatchdog(): void {
+    if (this.loadingWatchdog) {
+      clearTimeout(this.loadingWatchdog);
+      this.loadingWatchdog = null;
+    }
   }
 
   markNotifRead(n: any): void {
@@ -1359,7 +1414,7 @@ export class Dashboard implements OnInit {
       this.notificationService.markAsRead(n.id).subscribe({
         next: () => {
           n.is_read = 1;
-          this.cdr.markForCheck();
+          this.cdr.detectChanges();
         }
       });
     }
@@ -1390,11 +1445,11 @@ export class Dashboard implements OnInit {
 
   doCheckIn(): void {
     this.isAttSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.attendanceService.checkIn(this.selectedWorkMode).pipe(
       finalize(() => {
         this.isAttSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -1402,18 +1457,18 @@ export class Dashboard implements OnInit {
         this.loadTodayAttendance();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   doCheckOut(): void {
     this.isAttSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.attendanceService.checkOut().pipe(
       finalize(() => {
         this.isAttSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -1421,7 +1476,7 @@ export class Dashboard implements OnInit {
         this.loadTodayAttendance();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

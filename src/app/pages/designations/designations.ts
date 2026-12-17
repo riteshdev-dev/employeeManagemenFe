@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -140,12 +140,12 @@ import { AuthService } from '../../service/auth';
     .modal-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
     .modal-box { background: white; border-radius: 16px; padding: 24px; width: 90%; max-width: 480px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #1a237e; }
+    .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f766e; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     .full-width { width: 100%; margin-bottom: 8px; }
   `]
 })
-export class Designations implements OnInit {
+export class Designations {
   authService = inject(AuthService);
   private desigService = inject(DesignationService);
   private deptService = inject(DepartmentService);
@@ -168,36 +168,38 @@ export class Designations implements OnInit {
     level: [1]
   });
 
-  ngOnInit(): void {
-    this.loadDepartments();
-    this.loadData();
+  constructor() {
+    afterNextRender(() => {
+      this.loadDepartments();
+      this.loadData();
+    });
   }
 
   loadDepartments(): void {
     this.deptService.getAll().subscribe({
       next: (res: any) => {
         this.departments = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
 
   loadData(): void {
     this.isDesignationsLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.desigService.getAll().pipe(
       finalize(() => {
         this.isDesignationsLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.designations = res?.data || (Array.isArray(res) ? res : []);
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
         if (this.designations.length === 0) this.designations = [];
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -206,19 +208,19 @@ export class Designations implements OnInit {
     this.editingDesig = d || null;
     if (d) this.desigForm.patchValue(d); else this.desigForm.reset({ level: 1 });
     this.showModal = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   closeModal(): void {
     this.showModal = false;
     this.desigForm.reset({ level: 1 });
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
   }
 
   save(): void {
     if (this.desigForm.invalid) return;
     this.isSubmitting = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     const val = this.desigForm.value;
 
     const req$ = this.editingDesig
@@ -228,7 +230,7 @@ export class Designations implements OnInit {
     req$.pipe(
       finalize(() => {
         this.isSubmitting = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -237,7 +239,7 @@ export class Designations implements OnInit {
         this.loadData();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -247,10 +249,10 @@ export class Designations implements OnInit {
       next: (res: any) => {
         d.status = res?.data?.status || (d.status === 'active' ? 'inactive' : 'active');
         this.snackBar.open(`Status updated`, 'Close', { duration: 3000 });
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }

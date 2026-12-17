@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -109,13 +109,13 @@ import { AuthService } from '../../service/auth';
     .profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
     @media (max-width: 768px) { .profile-grid { grid-template-columns: 1fr; } }
     .profile-card { border-radius: 12px !important; }
-    .profile-avatar { width: 56px; height: 56px; border-radius: 50%; background: #1a237e; color: white; font-weight: 700; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; margin-right: 16px; }
+    .profile-avatar { width: 56px; height: 56px; border-radius: 50%; background: #0f766e; color: white; font-weight: 700; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; margin-right: 16px; }
     .profile-form-body { padding-top: 16px; }
-    .profile-form-body h3 { font-size: 1.1rem; font-weight: 600; color: #1a237e; margin-bottom: 16px; }
+    .profile-form-body h3 { font-size: 1.1rem; font-weight: 600; color: #0f766e; margin-bottom: 16px; }
     .full-width { width: 100%; margin-bottom: 8px; }
   `]
 })
-export class Profile implements OnInit {
+export class Profile {
   authService = inject(AuthService);
   private profileService = inject(ProfileService);
   private fb = inject(FormBuilder);
@@ -144,17 +144,19 @@ export class Profile implements OnInit {
     return name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2);
   }
 
-  ngOnInit(): void {
-    this.loadProfile();
+  constructor() {
+    afterNextRender(() => {
+      this.loadProfile();
+    });
   }
 
   loadProfile(): void {
     this.isProfileLoading = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
     this.profileService.getMe().pipe(
       finalize(() => {
         this.isProfileLoading = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
@@ -166,10 +168,10 @@ export class Profile implements OnInit {
             address: res.data.employee?.address || ''
           });
         }
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -177,20 +179,20 @@ export class Profile implements OnInit {
   updateProfile(): void {
     if (this.profileForm.invalid) return;
     this.isSubmittingProfile = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     this.profileService.updateProfile(this.profileForm.value).pipe(
       finalize(() => {
         this.isSubmittingProfile = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.snackBar.open(res?.message || 'Profile updated successfully!', 'Close', { duration: 3000 });
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
@@ -198,21 +200,21 @@ export class Profile implements OnInit {
   changePassword(): void {
     if (this.passwordForm.invalid) return;
     this.isSubmittingPassword = true;
-    this.cdr.markForCheck();
+    this.cdr.detectChanges();
 
     this.profileService.changePassword(this.passwordForm.value).pipe(
       finalize(() => {
         this.isSubmittingPassword = false;
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       })
     ).subscribe({
       next: (res: any) => {
         this.snackBar.open(res?.message || 'Password changed successfully!', 'Close', { duration: 3000 });
         this.passwordForm.reset();
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       },
       error: () => {
-        this.cdr.markForCheck();
+        this.cdr.detectChanges();
       }
     });
   }
