@@ -10,6 +10,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AuthService } from '../../service/auth';
+import { PermissionService } from '../../services/permission.service';
+import { switchMap } from 'rxjs/operators';
+import { of } from 'rxjs';
 
 @Component({
   selector: 'app-login',
@@ -58,7 +61,7 @@ import { AuthService } from '../../service/auth';
         <div class="demo-section">
           <p class="demo-title">Quick Demo Login:</p>
           <div class="demo-buttons">
-            <button mat-stroked-button (click)="fillDemo('admin@company.com', 'Admin@123')">Admin</button>
+            <button mat-stroked-button (click)="fillDemo('admin@company.com', 'Admin@123')">Super Admin</button>
             <button mat-stroked-button (click)="fillDemo('hr@company.com', 'Hr@123')">HR</button>
             <button mat-stroked-button (click)="fillDemo('manager@company.com', 'Manager@123')">Manager</button>
             <button mat-stroked-button (click)="fillDemo('john.smith@company.com', 'Emp@123')">Employee</button>
@@ -113,6 +116,7 @@ import { AuthService } from '../../service/auth';
 export class Login {
   private fb = inject(FormBuilder);
   private authService = inject(AuthService);
+  private permissionService = inject(PermissionService);
   private router = inject(Router);
   private snackBar = inject(MatSnackBar);
   private platformId = inject(PLATFORM_ID);
@@ -132,7 +136,9 @@ export class Login {
   onSubmit(): void {
     if (this.loginForm.invalid) return;
     this.loading = true;
-    this.authService.login(this.loginForm.value).subscribe({
+    this.authService.login(this.loginForm.value).pipe(
+      switchMap((res) => this.permissionService.refresh().pipe(switchMap(() => of(res))))
+    ).subscribe({
       next: (res) => {
         this.loading = false;
         this.snackBar.open(`Welcome back, ${res.user.name}!`, 'OK', { duration: 3000 });

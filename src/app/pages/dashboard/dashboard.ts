@@ -52,52 +52,52 @@ import { AuthService } from '../../service/auth';
         </div>
       </div>
 
+      <!-- Personal attendance for every role except Super Admin -->
+      <mat-card class="content-card margin-top-sm" *ngIf="authService.canMarkOwnAttendance()">
+        <mat-card-header>
+          <mat-card-title><mat-icon class="title-icon">access_time</mat-icon> Today's Attendance & Work Mode</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="att-card-body">
+          <div class="att-status-grid">
+            <div class="att-stat">
+              <span class="label">Work Mode</span>
+              <mat-form-field appearance="outline" class="w-mode-select" *ngIf="!todayAtt?.check_in">
+                <mat-select [(ngModel)]="selectedWorkMode">
+                  <mat-option value="Office"><mat-icon inline>business</mat-icon> Office</mat-option>
+                  <mat-option value="Work From Home"><mat-icon inline>home</mat-icon> WFH</mat-option>
+                  <mat-option value="Hybrid"><mat-icon inline>alt_route</mat-icon> Hybrid</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-chip *ngIf="todayAtt?.check_in" class="chip-work-mode" selected>{{todayAtt?.work_mode || selectedWorkMode}}</mat-chip>
+            </div>
+            <div class="att-stat">
+              <span class="label">Check In</span>
+              <span class="val">{{todayAtt?.check_in || '--:--'}}</span>
+            </div>
+            <div class="att-stat">
+              <span class="label">Check Out</span>
+              <span class="val">{{todayAtt?.check_out || '--:--'}}</span>
+            </div>
+            <div class="att-stat">
+              <span class="label">Working Hours</span>
+              <span class="val highlight">{{todayAtt?.formatted_working_hours || (todayAtt?.working_hours ? todayAtt.working_hours + ' hrs' : '0h 00m')}}</span>
+            </div>
+            <div class="att-actions">
+              <button mat-raised-button color="primary" (click)="doCheckIn()" [disabled]="todayAtt?.check_in || isAttSubmitting">
+                <mat-icon>login</mat-icon> Check In
+              </button>
+              <button mat-raised-button color="accent" (click)="doCheckOut()" [disabled]="!todayAtt?.check_in || todayAtt?.check_out || isAttSubmitting">
+                <mat-icon>logout</mat-icon> Check Out
+              </button>
+            </div>
+          </div>
+        </mat-card-content>
+      </mat-card>
+
       <!-- ================================================================= -->
       <!-- 1. EMPLOYEE DASHBOARD -->
       <!-- ================================================================= -->
       <div *ngIf="authService.isEmployee() && hasDashboardData">
-        <!-- Attendance & Work Mode Card -->
-        <mat-card class="content-card margin-top-sm">
-          <mat-card-header>
-            <mat-card-title><mat-icon class="title-icon">access_time</mat-icon> Today's Attendance & Work Mode</mat-card-title>
-          </mat-card-header>
-          <mat-card-content class="att-card-body">
-            <div class="att-status-grid">
-              <div class="att-stat">
-                <span class="label">Work Mode</span>
-                <mat-form-field appearance="outline" class="w-mode-select" *ngIf="!todayAtt?.check_in">
-                  <mat-select [(ngModel)]="selectedWorkMode">
-                    <mat-option value="Office"><mat-icon inline>business</mat-icon> Office</mat-option>
-                    <mat-option value="Work From Home"><mat-icon inline>home</mat-icon> WFH</mat-option>
-                    <mat-option value="Hybrid"><mat-icon inline>alt_route</mat-icon> Hybrid</mat-option>
-                  </mat-select>
-                </mat-form-field>
-                <mat-chip *ngIf="todayAtt?.check_in" class="chip-work-mode" selected>{{todayAtt?.work_mode || selectedWorkMode}}</mat-chip>
-              </div>
-              <div class="att-stat">
-                <span class="label">Check In</span>
-                <span class="val">{{todayAtt?.check_in || '--:--'}}</span>
-              </div>
-              <div class="att-stat">
-                <span class="label">Check Out</span>
-                <span class="val">{{todayAtt?.check_out || '--:--'}}</span>
-              </div>
-              <div class="att-stat">
-                <span class="label">Working Hours</span>
-                <span class="val highlight">{{todayAtt?.formatted_working_hours || (todayAtt?.working_hours ? todayAtt.working_hours + ' hrs' : '0h 00m')}}</span>
-              </div>
-              <div class="att-actions">
-                <button mat-raised-button color="primary" (click)="doCheckIn()" [disabled]="todayAtt?.check_in || isAttSubmitting">
-                  <mat-icon>login</mat-icon> Check In
-                </button>
-                <button mat-raised-button color="accent" (click)="doCheckOut()" [disabled]="!todayAtt?.check_in || todayAtt?.check_out || isAttSubmitting">
-                  <mat-icon>logout</mat-icon> Check Out
-                </button>
-              </div>
-            </div>
-          </mat-card-content>
-        </mat-card>
-
         <!-- Leave Balance Grid & Performance -->
         <div class="grid-2col margin-top">
           <!-- Leave Balances -->

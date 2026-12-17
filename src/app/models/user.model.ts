@@ -2,7 +2,9 @@ export interface User {
   id: number;
   name: string;
   email: string;
-  role: 'admin' | 'hr' | 'manager' | 'employee';
+  role: string;
+  roleId?: number;
+  isSuperAdmin?: boolean;
   is_active?: number;
 }
 

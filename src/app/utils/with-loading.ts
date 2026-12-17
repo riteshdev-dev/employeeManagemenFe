@@ -1,5 +1,5 @@
 import { ChangeDetectorRef } from '@angular/core';
-import { Observable, of, TimeoutError } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { catchError, finalize, tap, timeout } from 'rxjs/operators';
 
 /**
@@ -18,27 +18,28 @@ export function withLoading<T>(
   opts.setLoading(true);
   opts.cdr.detectChanges();
 
-  const watchdog = setTimeout(() => {
-    opts.setLoading(false);
-    opts.cdr.detectChanges();
-  }, ms + 1500);
+  const paint = (loading: boolean) => {
+    // Defer past the current render turn. Zoneless Angular otherwise
+    // keeps the spinner after a 200 response until the next navigation.
+    setTimeout(() => {
+      opts.setLoading(loading);
+      try {
+        opts.cdr.detectChanges();
+      } catch {
+        /* view already destroyed */
+      }
+    });
+  };
+
+  const watchdog = setTimeout(() => paint(false), ms + 1500);
 
   return source$.pipe(
     timeout(ms),
-    catchError((err) => {
-      if (!(err instanceof TimeoutError) && err?.name !== 'TimeoutError') {
-        // rethrow non-timeout via null; callers still get finalize
-      }
-      return of(null);
-    }),
-    tap(() => {
-      opts.setLoading(false);
-      opts.cdr.detectChanges();
-    }),
+    catchError(() => of(null)),
+    tap(() => paint(false)),
     finalize(() => {
       clearTimeout(watchdog);
-      opts.setLoading(false);
-      opts.cdr.detectChanges();
+      paint(false);
     })
   );
 }

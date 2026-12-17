@@ -17,6 +17,7 @@ import { EmployeeService } from '../../services/employee.service';
 import { DepartmentService } from '../../services/department.service';
 import { DesignationService } from '../../services/designation.service';
 import { AuthService } from '../../service/auth';
+import { HasPermissionDirective } from '../../directives/has-permission.directive';
 
 @Component({
   selector: 'app-employees',
@@ -24,7 +25,8 @@ import { AuthService } from '../../service/auth';
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, MatCardModule, MatTableModule,
     MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule,
-    MatSelectModule, MatChipsModule, MatDialogModule, MatProgressSpinnerModule, MatSnackBarModule
+    MatSelectModule, MatChipsModule, MatDialogModule, MatProgressSpinnerModule, MatSnackBarModule,
+    HasPermissionDirective
   ],
   template: `
     <div class="page-container">
@@ -34,7 +36,7 @@ import { AuthService } from '../../service/auth';
           <h2>Employee Directory</h2>
           <p class="subtitle">Manage staff records, departments, and positions</p>
         </div>
-        <button mat-raised-button color="primary" (click)="openAddModal()" *ngIf="authService.isAdminOrHR()">
+        <button mat-raised-button color="primary" (click)="openAddModal()" *appHasPermission="'employees.create'">
           <mat-icon>person_add</mat-icon> Add Employee
         </button>
       </div>
@@ -130,10 +132,10 @@ import { AuthService } from '../../service/auth';
               <button mat-icon-button color="primary" (click)="viewDetail(emp)" matTooltip="View Details">
                 <mat-icon>visibility</mat-icon>
               </button>
-              <button mat-icon-button color="accent" (click)="openEditModal(emp)" *ngIf="authService.isAdminOrHR()" matTooltip="Edit">
+              <button mat-icon-button color="accent" (click)="openEditModal(emp)" *appHasPermission="'employees.edit'" matTooltip="Edit">
                 <mat-icon>edit</mat-icon>
               </button>
-              <button mat-icon-button color="warn" (click)="toggleStatus(emp)" *ngIf="authService.isAdminOrHR()" matTooltip="Toggle Status">
+              <button mat-icon-button color="warn" (click)="toggleStatus(emp)" *appHasPermission="'employees.edit'" matTooltip="Toggle Status">
                 <mat-icon>{{emp.status === 'active' ? 'block' : 'check_circle'}}</mat-icon>
               </button>
             </td>

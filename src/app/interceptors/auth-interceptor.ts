@@ -1,9 +1,11 @@
 import { HttpInterceptorFn } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { ApplicationRef, inject } from '@angular/core';
+import { finalize } from 'rxjs/operators';
 import { AuthService } from '../service/auth';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
+  const appRef = inject(ApplicationRef);
   const token = authService.getToken();
 
   // Prevent browser 304 empty-body cache issues on API calls
@@ -13,14 +15,16 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     Expires: '0'
   };
 
-  if (token) {
-    return next(req.clone({
-      setHeaders: {
-        ...cacheHeaders,
-        Authorization: `Bearer ${token}`
-      }
-    }));
-  }
+  const request = token
+    ? req.clone({ setHeaders: { ...cacheHeaders, Authorization: `Bearer ${token}` } })
+    : req.clone({ setHeaders: cacheHeaders });
 
-  return next(req.clone({ setHeaders: cacheHeaders }));
+  return next(request).pipe(
+    finalize(() => {
+      // Zoneless app: a 200 response does not always repaint. Tick after the callback.
+      setTimeout(() => {
+        try { appRef.tick(); } catch { /* app tearing down */ }
+      });
+    })
+  );
 };

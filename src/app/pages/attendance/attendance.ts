@@ -36,7 +36,7 @@ import { MOCK_ATTENDANCE } from '../../mock-data';
             Showing: {{ fromDate | date:'mediumDate' }} – {{ toDate | date:'mediumDate' }}
           </p>
         </div>
-        <div class="actions" *ngIf="isEmployeeView">
+        <div class="actions" *ngIf="authService.canMarkOwnAttendance()">
           <select class="field" [(ngModel)]="selectedWorkMode" *ngIf="!todayAtt?.check_in" aria-label="Work mode">
             <option value="Office">Office</option>
             <option value="Work From Home">WFH</option>
