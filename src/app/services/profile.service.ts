@@ -7,7 +7,18 @@ import { environment } from '../../environments/environment';
 export class ProfileService {
   private apiUrl = `${environment.apiUrl}/profile`;
   private http = inject(HttpClient);
-  getMe(): Observable<any> { return this.http.get(`${this.apiUrl}/me`); }
-  updateProfile(data: any): Observable<any> { return this.http.put(`${this.apiUrl}/me`, data); }
-  changePassword(data: any): Observable<any> { return this.http.put(`${this.apiUrl}/me/password`, data); }
+
+  getMe(): Observable<any> {
+    return this.http.get(`${this.apiUrl}/me`);
+  }
+
+  updateProfile(data: any): Observable<any> {
+    return this.http.put(`${this.apiUrl}/me`, data);
+  }
+
+  uploadPhoto(file: File): Observable<any> {
+    const formData = new FormData();
+    formData.append('photo', file);
+    return this.http.post(`${this.apiUrl}/me/photo`, formData);
+  }
 }

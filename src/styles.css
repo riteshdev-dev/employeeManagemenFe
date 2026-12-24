@@ -567,3 +567,37 @@ mat-form-field.full-width {
     background: #ffffff !important;
   }
 }
+
+/* ─── Global Toaster / Snackbar (Top-Right, Green Theme) ───────── */
+.cdk-overlay-pane .mat-mdc-snack-bar-container,
+.mat-mdc-snack-bar-container.app-snackbar {
+  margin-top: 16px !important;
+  margin-right: 16px !important;
+  --mdc-snackbar-container-color: #0f766e;
+  --mdc-snackbar-supporting-text-color: #ffffff;
+  --mat-snack-bar-button-color: #ccfbf1;
+}
+
+.mat-mdc-snack-bar-container .mdc-snackbar__surface {
+  background: linear-gradient(135deg, #0f766e, #0d9488) !important;
+  color: #ffffff !important;
+  border-radius: 12px !important;
+  box-shadow: 0 12px 28px rgba(15, 118, 110, 0.28) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  padding: 2px 6px !important;
+}
+
+.mat-mdc-snack-bar-container .mdc-snackbar__label {
+  color: #ffffff !important;
+  font-weight: 500 !important;
+  font-size: 0.9rem !important;
+}
+
+.mat-mdc-snack-bar-container .mat-mdc-snack-bar-action {
+  color: #ccfbf1 !important;
+  font-weight: 600 !important;
+}
+
+.mat-mdc-snack-bar-container .mat-mdc-snack-bar-action:hover {
+  color: #ffffff !important;
+}
