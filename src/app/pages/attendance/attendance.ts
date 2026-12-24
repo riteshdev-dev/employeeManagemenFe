@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
+import { Component, OnDestroy, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -12,6 +12,13 @@ import { finalize } from 'rxjs/operators';
 import { AttendanceService } from '../../services/attendance.service';
 import { AuthService } from '../../service/auth';
 import { MOCK_ATTENDANCE } from '../../mock-data';
+import {
+  computeElapsedSeconds,
+  computeServerOffsetMs,
+  formatDurationHMS,
+  formatIstTime,
+  getIstDateString
+} from '../../utils/attendance-time';
 
 @Component({
   selector: 'app-attendance',
@@ -42,10 +49,18 @@ import { MOCK_ATTENDANCE } from '../../mock-data';
             <option value="Work From Home">WFH</option>
             <option value="Hybrid">Hybrid</option>
           </select>
-          <button type="button" class="btn btn-primary" (click)="doCheckIn()" [disabled]="todayAtt?.check_in || isSubmitting">
+          <span class="live-timer-pill" *ngIf="todayAtt?.check_in && !todayAtt?.check_out">
+            <span class="live-dot"></span>
+            Working: <strong>{{ liveWorkingDuration }}</strong>
+          </span>
+          <span class="completed-pill" *ngIf="todayAtt?.check_in && todayAtt?.check_out">
+            <mat-icon>check_circle</mat-icon>
+            Completed: <strong>{{ liveWorkingDuration }}</strong>
+          </span>
+          <button type="button" class="btn btn-primary" *ngIf="!todayAtt?.check_in" (click)="doCheckIn()" [disabled]="isSubmitting">
             <mat-icon>login</mat-icon> Check In
           </button>
-          <button type="button" class="btn btn-ghost" (click)="doCheckOut()" [disabled]="!todayAtt?.check_in || todayAtt?.check_out || isSubmitting">
+          <button type="button" class="btn btn-ghost" *ngIf="!todayAtt?.check_out" (click)="doCheckOut()" [disabled]="!todayAtt?.check_in || isSubmitting">
             <mat-icon>logout</mat-icon> Check Out
           </button>
         </div>
@@ -84,9 +99,8 @@ import { MOCK_ATTENDANCE } from '../../mock-data';
             <select class="field" [(ngModel)]="selectedStatus">
               <option value="">All</option>
               <option value="present">Present</option>
-              <option value="late">Late</option>
               <option value="absent">Absent</option>
-              <option value="leave">Leave</option>
+              <option value="on_leave">On Leave</option>
             </select>
           </label>
 
@@ -145,25 +159,25 @@ import { MOCK_ATTENDANCE } from '../../mock-data';
 
             <ng-container matColumnDef="check_in">
               <th mat-header-cell *matHeaderCellDef>Check In</th>
-              <td mat-cell *matCellDef="let a">{{a.check_in || '--:--'}}</td>
+              <td mat-cell *matCellDef="let a">{{formatCheckTime(a.check_in_at, a.check_in)}}</td>
             </ng-container>
 
             <ng-container matColumnDef="check_out">
               <th mat-header-cell *matHeaderCellDef>Check Out</th>
-              <td mat-cell *matCellDef="let a">{{a.check_out || '--:--'}}</td>
+              <td mat-cell *matCellDef="let a">{{formatCheckTime(a.check_out_at, a.check_out)}}</td>
             </ng-container>
 
             <ng-container matColumnDef="hours">
               <th mat-header-cell *matHeaderCellDef>Working Hours</th>
               <td mat-cell *matCellDef="let a">
-                <span class="hours-val">{{a.formatted_working_hours || (a.working_hours ? a.working_hours + ' hrs' : '--')}}</span>
+                <span class="hours-val">{{getRowWorkingDuration(a)}}</span>
               </td>
             </ng-container>
 
             <ng-container matColumnDef="status">
               <th mat-header-cell *matHeaderCellDef>Status</th>
               <td mat-cell *matCellDef="let a">
-                <mat-chip [class]="'chip-' + a.status">{{a.status | uppercase}}</mat-chip>
+                <mat-chip [class]="'chip-' + normalizeStatus(a.status)">{{getStatusLabel(a.status)}}</mat-chip>
               </td>
             </ng-container>
 
@@ -198,6 +212,23 @@ import { MOCK_ATTENDANCE } from '../../mock-data';
 
     .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .actions .field { width: 130px; }
+    .live-timer-pill, .completed-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 36px; padding: 0 12px; border-radius: 10px;
+      font-size: 0.85rem; font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .live-timer-pill { background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; }
+    .completed-pill { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+    .completed-pill mat-icon { font-size: 16px; width: 16px; height: 16px; }
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #0d9488;
+      animation: pulse-dot 1.5s infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
 
     .field-wrap {
       display: flex;
@@ -310,7 +341,7 @@ import { MOCK_ATTENDANCE } from '../../mock-data';
     }
   `]
 })
-export class Attendance {
+export class Attendance implements OnDestroy {
   authService = inject(AuthService);
   private attService = inject(AttendanceService);
   private snackBar = inject(MatSnackBar);
@@ -318,6 +349,9 @@ export class Attendance {
 
   attendanceRecords: any[] = [];
   todayAtt: any = null;
+  liveWorkingDuration = '00:00:00';
+  private serverOffsetMs = 0;
+  private timerHandle: ReturnType<typeof setInterval> | null = null;
   isAttendanceLoading = false;
   isSubmitting = false;
 
@@ -359,10 +393,64 @@ export class Attendance {
     });
   }
 
+  ngOnDestroy(): void {
+    this.stopTimer();
+  }
+
+  private applyTodayAttendance(record: any): void {
+    this.todayAtt = record || null;
+    this.serverOffsetMs = computeServerOffsetMs(record);
+    if (record?.work_mode) {
+      this.selectedWorkMode = record.work_mode;
+    }
+    this.updateLiveDuration();
+    if (record?.check_in && !record?.check_out) {
+      this.startTimer();
+    } else {
+      this.stopTimer();
+    }
+  }
+
+  private startTimer(): void {
+    this.stopTimer();
+    this.timerHandle = setInterval(() => {
+      this.updateLiveDuration();
+      this.cdr.detectChanges();
+    }, 1000);
+  }
+
+  private stopTimer(): void {
+    if (this.timerHandle) {
+      clearInterval(this.timerHandle);
+      this.timerHandle = null;
+    }
+  }
+
+  private updateLiveDuration(): void {
+    if (!this.todayAtt?.check_in) {
+      this.liveWorkingDuration = '00:00:00';
+      return;
+    }
+    const seconds = computeElapsedSeconds(this.todayAtt, this.serverOffsetMs);
+    this.liveWorkingDuration = formatDurationHMS(seconds);
+  }
+
+  formatCheckTime(iso?: string | null, fallback?: string | null): string {
+    return formatIstTime(iso, fallback);
+  }
+
+  getRowWorkingDuration(row: any): string {
+    if (!row?.check_in) return '-';
+    if (!row.check_out && this.todayAtt && row.id === this.todayAtt.id) {
+      return this.liveWorkingDuration;
+    }
+    return row.formatted_working_hours || formatDurationHMS(computeElapsedSeconds(row, this.serverOffsetMs));
+  }
+
   private initDateDefaults(): void {
-    const now = new Date();
-    this.maxDate = this.toIsoDate(now);
-    this.monthOptions = this.buildMonthOptions(now);
+    const todayIst = getIstDateString();
+    this.maxDate = todayIst;
+    this.monthOptions = this.buildMonthOptions(todayIst);
     this.selectedMonthKey = this.monthOptions[0]?.key || '';
     const current = this.monthOptions[0];
     if (current) {
@@ -371,26 +459,21 @@ export class Attendance {
     }
   }
 
-  private buildMonthOptions(now: Date) {
+  private buildMonthOptions(todayIst: string) {
+    const [baseYear, baseMonth] = todayIst.split('-').map(Number);
     const options: { key: string; label: string; from: string; to: string }[] = [];
     for (let i = 0; i < 6; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const year = d.getFullYear();
-      const month = d.getMonth();
-      const from = this.toIsoDate(new Date(year, month, 1));
-      const lastDay = new Date(year, month + 1, 0);
-      const to = i === 0 ? this.toIsoDate(now) : this.toIsoDate(lastDay);
-      const label = d.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+      const d = new Date(Date.UTC(baseYear, baseMonth - 1 - i, 1));
+      const year = d.getUTCFullYear();
+      const month = d.getUTCMonth();
+      const from = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+      const lastDayNum = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+      const lastDay = `${year}-${String(month + 1).padStart(2, '0')}-${String(lastDayNum).padStart(2, '0')}`;
+      const to = i === 0 ? todayIst : lastDay;
+      const label = d.toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
       options.push({ key: `${year}-${String(month + 1).padStart(2, '0')}`, label, from, to });
     }
     return options;
-  }
-
-  private toIsoDate(d: Date): string {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
   }
 
   onMonthChange(): void {
@@ -410,12 +493,7 @@ export class Attendance {
   loadTodayAttendance(): void {
     this.attService.getToday().subscribe({
       next: (res: any) => {
-        if (res && res.data) {
-          this.todayAtt = res.data;
-          if (res.data.work_mode) {
-            this.selectedWorkMode = res.data.work_mode;
-          }
-        }
+        this.applyTodayAttendance(res?.data || null);
         this.cdr.detectChanges();
       },
       error: () => {
@@ -499,7 +577,22 @@ export class Attendance {
     }
   }
 
+  normalizeStatus(status?: string): string {
+    const s = (status || '').toLowerCase();
+    if (s === 'late') return 'present';
+    if (s === 'leave' || s === 'on_leave') return 'leave';
+    return s || 'absent';
+  }
+
+  getStatusLabel(status?: string): string {
+    const s = (status || '').toLowerCase();
+    if (s === 'late' || s === 'present') return 'PRESENT';
+    if (s === 'leave' || s === 'on_leave') return 'ON LEAVE';
+    return 'ABSENT';
+  }
+
   doCheckIn(): void {
+    if (this.isSubmitting || this.todayAtt?.check_in) return;
     this.isSubmitting = true;
     this.cdr.detectChanges();
     this.attService.checkIn(this.selectedWorkMode).pipe(
@@ -509,17 +602,23 @@ export class Attendance {
       })
     ).subscribe({
       next: (res: any) => {
+        if (res?.data) {
+          this.applyTodayAttendance(res.data);
+        } else {
+          this.loadTodayAttendance();
+        }
         this.snackBar.open(res?.message || 'Checked in successfully!', 'Close', { duration: 3500 });
-        this.loadTodayAttendance();
         this.loadAttendance();
       },
       error: () => {
+        this.loadTodayAttendance();
         this.cdr.detectChanges();
       }
     });
   }
 
   doCheckOut(): void {
+    if (this.isSubmitting || !this.todayAtt?.check_in || this.todayAtt?.check_out) return;
     this.isSubmitting = true;
     this.cdr.detectChanges();
     this.attService.checkOut().pipe(
@@ -529,11 +628,16 @@ export class Attendance {
       })
     ).subscribe({
       next: (res: any) => {
+        if (res?.data) {
+          this.applyTodayAttendance(res.data);
+        } else {
+          this.loadTodayAttendance();
+        }
         this.snackBar.open(res?.message || 'Checked out successfully!', 'Close', { duration: 3500 });
-        this.loadTodayAttendance();
         this.loadAttendance();
       },
       error: () => {
+        this.loadTodayAttendance();
         this.cdr.detectChanges();
       }
     });

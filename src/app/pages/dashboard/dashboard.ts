@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectorRef, NgZone, afterNextRender } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectorRef, NgZone, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -20,6 +20,12 @@ import { AttendanceService } from '../../services/attendance.service';
 import { NotificationService } from '../../services/notification.service';
 import { LeaveService } from '../../services/leave.service';
 import { AuthService } from '../../service/auth';
+import {
+  computeElapsedSeconds,
+  computeServerOffsetMs,
+  formatDurationHMS,
+  formatIstTime
+} from '../../utils/attendance-time';
 
 @Component({
   selector: 'app-dashboard',
@@ -72,23 +78,26 @@ import { AuthService } from '../../service/auth';
             </div>
             <div class="att-stat">
               <span class="label">Check In</span>
-              <span class="val">{{todayAtt?.check_in || '--:--'}}</span>
+              <span class="val">{{formatCheckTime(todayAtt?.check_in_at, todayAtt?.check_in)}}</span>
             </div>
             <div class="att-stat">
               <span class="label">Check Out</span>
-              <span class="val">{{todayAtt?.check_out || '--:--'}}</span>
+              <span class="val">{{formatCheckTime(todayAtt?.check_out_at, todayAtt?.check_out)}}</span>
             </div>
             <div class="att-stat">
               <span class="label">Working Hours</span>
-              <span class="val highlight">{{todayAtt?.formatted_working_hours || (todayAtt?.working_hours ? todayAtt.working_hours + ' hrs' : '0h 00m')}}</span>
+              <span class="val highlight">{{liveWorkingDuration}}</span>
             </div>
             <div class="att-actions">
-              <button mat-raised-button color="primary" (click)="doCheckIn()" [disabled]="todayAtt?.check_in || isAttSubmitting">
+              <button mat-raised-button color="primary" *ngIf="!todayAtt?.check_in" (click)="doCheckIn()" [disabled]="isAttSubmitting">
                 <mat-icon>login</mat-icon> Check In
               </button>
-              <button mat-raised-button color="accent" (click)="doCheckOut()" [disabled]="!todayAtt?.check_in || todayAtt?.check_out || isAttSubmitting">
+              <button mat-raised-button color="accent" *ngIf="!todayAtt?.check_out" (click)="doCheckOut()" [disabled]="!todayAtt?.check_in || isAttSubmitting">
                 <mat-icon>logout</mat-icon> Check Out
               </button>
+              <mat-chip *ngIf="todayAtt?.check_in && todayAtt?.check_out" class="chip-present" selected>
+                Completed
+              </mat-chip>
             </div>
           </div>
         </mat-card-content>
@@ -739,16 +748,8 @@ import { AuthService } from '../../service/auth';
                   <span class="att-box-lbl">Absent</span>
                 </div>
                 <div class="att-box bg-box-amber">
-                  <span class="att-box-val">{{adminData?.attendanceStats?.leave || 0}}</span>
+                  <span class="att-box-val">{{adminData?.attendanceStats?.on_leave ?? adminData?.attendanceStats?.leave ?? 0}}</span>
                   <span class="att-box-lbl">On Leave</span>
-                </div>
-                <div class="att-box bg-box-orange">
-                  <span class="att-box-val">{{adminData?.attendanceStats?.late || 0}}</span>
-                  <span class="att-box-lbl">Late</span>
-                </div>
-                <div class="att-box bg-box-purple">
-                  <span class="att-box-val">{{adminData?.attendanceStats?.halfDay || 0}}</span>
-                  <span class="att-box-lbl">Half Day</span>
                 </div>
               </div>
               <div class="margin-top-sm">
@@ -1203,7 +1204,7 @@ import { AuthService } from '../../service/auth';
     .no-records-msg { text-align: center; padding: 24px; color: #888; font-size: 0.85rem; }
   `]
 })
-export class Dashboard implements OnInit {
+export class Dashboard implements OnInit, OnDestroy {
   authService = inject(AuthService);
   private dashboardService = inject(DashboardService);
   private attendanceService = inject(AttendanceService);
@@ -1229,6 +1230,9 @@ export class Dashboard implements OnInit {
   }
 
   todayAtt: any = null;
+  liveWorkingDuration = '00:00:00';
+  private serverOffsetMs = 0;
+  private attTimerHandle: ReturnType<typeof setInterval> | null = null;
   notifications: any[] = [];
   unreadCount = 0;
   upcomingHolidays: any[] = [];
@@ -1261,7 +1265,56 @@ export class Dashboard implements OnInit {
   }
 
   ngOnInit(): void {
-    this.todayFormattedDate = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    this.todayFormattedDate = new Date().toLocaleDateString('en-US', {
+      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Kolkata'
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.stopAttTimer();
+  }
+
+  private applyTodayAttendance(record: any): void {
+    this.todayAtt = record || null;
+    this.serverOffsetMs = computeServerOffsetMs(record);
+    if (record?.work_mode) {
+      this.selectedWorkMode = record.work_mode;
+    }
+    this.updateLiveWorkingDuration();
+    if (record?.check_in && !record?.check_out) {
+      this.startAttTimer();
+    } else {
+      this.stopAttTimer();
+    }
+  }
+
+  private startAttTimer(): void {
+    this.stopAttTimer();
+    this.attTimerHandle = setInterval(() => {
+      this.updateLiveWorkingDuration();
+      this.cdr.detectChanges();
+    }, 1000);
+  }
+
+  private stopAttTimer(): void {
+    if (this.attTimerHandle) {
+      clearInterval(this.attTimerHandle);
+      this.attTimerHandle = null;
+    }
+  }
+
+  private updateLiveWorkingDuration(): void {
+    if (!this.todayAtt?.check_in) {
+      this.liveWorkingDuration = '00:00:00';
+      return;
+    }
+    this.liveWorkingDuration = formatDurationHMS(
+      computeElapsedSeconds(this.todayAtt, this.serverOffsetMs)
+    );
+  }
+
+  formatCheckTime(iso?: string | null, fallback?: string | null): string {
+    return formatIstTime(iso, fallback);
   }
 
   approveLeave(id: number): void {
@@ -1296,12 +1349,7 @@ export class Dashboard implements OnInit {
   loadTodayAttendance(): void {
     this.attendanceService.getToday().subscribe({
       next: (res: any) => {
-        if (res && res.data) {
-          this.todayAtt = res.data;
-          if (res.data.work_mode) {
-            this.selectedWorkMode = res.data.work_mode;
-          }
-        }
+        this.applyTodayAttendance(res?.data || null);
         this.cdr.detectChanges();
       },
       error: () => {
@@ -1362,7 +1410,7 @@ export class Dashboard implements OnInit {
         this.ngZone.run(() => {
           if (this.authService.isEmployee()) {
             this.empDashboardData = d;
-            this.todayAtt = d.todayAttendance || this.todayAtt;
+            this.applyTodayAttendance(d.todayAttendance || null);
             this.notifications = Array.isArray(d.latestNotifications) ? d.latestNotifications : (this.notifications || []);
             this.upcomingHolidays = Array.isArray(d.upcomingHolidays) ? d.upcomingHolidays : [];
             if (typeof d.unreadNotifications === 'number') this.unreadCount = d.unreadNotifications;
@@ -1444,6 +1492,7 @@ export class Dashboard implements OnInit {
   }
 
   doCheckIn(): void {
+    if (this.isAttSubmitting || this.todayAtt?.check_in) return;
     this.isAttSubmitting = true;
     this.cdr.detectChanges();
     this.attendanceService.checkIn(this.selectedWorkMode).pipe(
@@ -1453,16 +1502,22 @@ export class Dashboard implements OnInit {
       })
     ).subscribe({
       next: (res: any) => {
+        if (res?.data) {
+          this.applyTodayAttendance(res.data);
+        } else {
+          this.loadTodayAttendance();
+        }
         this.snackBar.open(res?.message || 'Checked in successfully!', 'Close', { duration: 3500 });
-        this.loadTodayAttendance();
       },
       error: () => {
+        this.loadTodayAttendance();
         this.cdr.detectChanges();
       }
     });
   }
 
   doCheckOut(): void {
+    if (this.isAttSubmitting || !this.todayAtt?.check_in || this.todayAtt?.check_out) return;
     this.isAttSubmitting = true;
     this.cdr.detectChanges();
     this.attendanceService.checkOut().pipe(
@@ -1472,10 +1527,15 @@ export class Dashboard implements OnInit {
       })
     ).subscribe({
       next: (res: any) => {
+        if (res?.data) {
+          this.applyTodayAttendance(res.data);
+        } else {
+          this.loadTodayAttendance();
+        }
         this.snackBar.open(res?.message || 'Checked out successfully!', 'Close', { duration: 3500 });
-        this.loadTodayAttendance();
       },
       error: () => {
+        this.loadTodayAttendance();
         this.cdr.detectChanges();
       }
     });

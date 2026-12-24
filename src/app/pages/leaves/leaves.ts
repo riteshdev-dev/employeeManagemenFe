@@ -8,6 +8,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MatNativeDateModule, provideNativeDateAdapter } from '@angular/material/core';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -21,6 +23,7 @@ import { EmployeeService } from '../../services/employee.service';
 import { DepartmentService } from '../../services/department.service';
 import { DesignationService } from '../../services/designation.service';
 import { AuthService } from '../../service/auth';
+import { getIstDateString } from '../../utils/attendance-time';
 
 @Component({
   selector: 'app-leaves',
@@ -28,8 +31,10 @@ import { AuthService } from '../../service/auth';
   imports: [
     CommonModule, FormsModule, ReactiveFormsModule, MatCardModule, MatTableModule,
     MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule,
-    MatSelectModule, MatChipsModule, MatCheckboxModule, MatProgressSpinnerModule, MatSnackBarModule, MatTooltipModule
+    MatSelectModule, MatDatepickerModule, MatNativeDateModule,
+    MatChipsModule, MatCheckboxModule, MatProgressSpinnerModule, MatSnackBarModule, MatTooltipModule
   ],
+  providers: [provideNativeDateAdapter()],
 
   template: `
     <div class="page-container">
@@ -395,18 +400,40 @@ import { AuthService } from '../../service/auth';
             </mat-form-field>
 
             <div class="checkbox-row">
-              <mat-checkbox formControlName="is_half_day">Half-Day Leave (0.5 Days)</mat-checkbox>
+              <mat-checkbox formControlName="is_half_day" (change)="onHalfDayChange()">Half-Day Leave (0.5 Days)</mat-checkbox>
             </div>
 
             <div class="form-row">
               <mat-form-field appearance="outline" class="flex-1">
                 <mat-label>Start Date *</mat-label>
-                <input matInput type="date" formControlName="start_date">
+                <input matInput [matDatepicker]="startPicker" formControlName="start_date" readonly
+                       [min]="minLeaveDate"
+                       (click)="startPicker.open()" (dateChange)="onLeaveDateChange()" placeholder="Select start date">
+                <mat-datepicker-toggle matIconSuffix [for]="startPicker"></mat-datepicker-toggle>
+                <mat-datepicker #startPicker touchUi="false"></mat-datepicker>
+                <mat-error *ngIf="leaveForm.get('start_date')?.hasError('required')">Start date is required</mat-error>
               </mat-form-field>
+
               <mat-form-field appearance="outline" class="flex-1">
                 <mat-label>End Date *</mat-label>
-                <input matInput type="date" formControlName="end_date">
+                <input matInput [matDatepicker]="endPicker" formControlName="end_date" readonly
+                       [min]="leaveForm.get('start_date')?.value || minLeaveDate"
+                       [disabled]="leaveForm.get('is_half_day')?.value"
+                       (click)="!leaveForm.get('is_half_day')?.value && endPicker.open()"
+                       (dateChange)="onLeaveDateChange()" placeholder="Select end date">
+                <mat-datepicker-toggle matIconSuffix [for]="endPicker" [disabled]="leaveForm.get('is_half_day')?.value"></mat-datepicker-toggle>
+                <mat-datepicker #endPicker touchUi="false"></mat-datepicker>
+                <mat-error *ngIf="leaveForm.get('end_date')?.hasError('required')">End date is required</mat-error>
               </mat-form-field>
+            </div>
+
+            <div class="date-range-error" *ngIf="leaveDateRangeError">
+              <mat-icon inline>error_outline</mat-icon> {{ leaveDateRangeError }}
+            </div>
+
+            <div class="leave-days-summary" *ngIf="calculatedLeaveDays !== null && !leaveDateRangeError">
+              <mat-icon inline>event_available</mat-icon>
+              <span>Total Leave Duration: <strong>{{ calculatedLeaveDays }} {{ calculatedLeaveDays === 1 ? 'day' : 'days' }}</strong> (excluding weekends)</span>
             </div>
 
             <mat-form-field appearance="outline" class="full-width">
@@ -619,12 +646,22 @@ import { AuthService } from '../../service/auth';
     .no-records-msg mat-icon { font-size: 36px; height: 36px; width: 36px; color: #ccc; margin-bottom: 8px; }
 
     .checkbox-row { margin-bottom: 12px; }
-
-    .modal-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+    .date-range-error {
+      display: flex; align-items: center; gap: 6px;
+      margin: -4px 0 12px; padding: 8px 12px;
+      border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 0.82rem; font-weight: 500;
+    }
+    .leave-days-summary {
+      display: flex; align-items: center; gap: 6px;
+      margin: -4px 0 12px; padding: 8px 12px;
+      border-radius: 8px; background: #f0fdfa; color: #0f766e; font-size: 0.85rem;
+    }
+    .modal-backdrop { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.5); z-index: 900; display: flex; align-items: center; justify-content: center; }
     .modal-box { background: white; border-radius: 16px; padding: 24px; width: 90%; max-width: 560px; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
     .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
     .modal-header h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f766e; }
     .form-row { display: flex; gap: 12px; }
+    @media (max-width: 600px) { .form-row { flex-direction: column; gap: 0; } }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
     .full-width { width: 100%; margin-bottom: 8px; }
   `]
@@ -678,6 +715,14 @@ export class Leaves implements OnInit {
 
   policyPreview: any = null;
   currentEmployeePolicyInfo: any = null;
+  calculatedLeaveDays: number | null = null;
+  leaveDateRangeError = '';
+  minLeaveDate: Date = this.getTodayIstDate();
+
+  private getTodayIstDate(): Date {
+    const [y, m, d] = getIstDateString().split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
 
   balanceDisplayedColumns = ['employee', 'department', 'casual', 'sick', 'earned', 'unpaid', 'actions'];
   policyDisplayedColumns = ['name', 'scope', 'target', 'year', 'quotas', 'actions'];
@@ -688,8 +733,8 @@ export class Leaves implements OnInit {
   leaveForm: FormGroup = this.fb.group({
     leave_type_id: [null, Validators.required],
     is_half_day: [false],
-    start_date: ['', Validators.required],
-    end_date: ['', Validators.required],
+    start_date: [null, Validators.required],
+    end_date: [null, Validators.required],
     reason: ['']
   });
 
@@ -1019,7 +1064,10 @@ export class Leaves implements OnInit {
 
 
   openApplyModal(): void {
-    this.leaveForm.reset({ is_half_day: false });
+    this.minLeaveDate = this.getTodayIstDate();
+    this.leaveForm.reset({ is_half_day: false, start_date: null, end_date: null });
+    this.calculatedLeaveDays = null;
+    this.leaveDateRangeError = '';
     this.showApplyModal = true;
     if (this.leaveTypes.length === 0) this.loadLeaveTypes();
     this.cdr.detectChanges();
@@ -1027,16 +1075,109 @@ export class Leaves implements OnInit {
 
   closeApplyModal(): void {
     this.showApplyModal = false;
-    this.leaveForm.reset();
+    this.calculatedLeaveDays = null;
+    this.leaveDateRangeError = '';
+    this.leaveForm.reset({ is_half_day: false, start_date: null, end_date: null });
     this.cdr.detectChanges();
   }
 
+  onHalfDayChange(): void {
+    const isHalf = !!this.leaveForm.get('is_half_day')?.value;
+    const startVal = this.leaveForm.get('start_date')?.value;
+    if (isHalf && startVal) {
+      this.leaveForm.patchValue({ end_date: startVal }, { emitEvent: false });
+    }
+    this.onLeaveDateChange();
+  }
+
+  onLeaveDateChange(): void {
+    this.leaveDateRangeError = '';
+    this.calculatedLeaveDays = null;
+
+    const isHalf = !!this.leaveForm.get('is_half_day')?.value;
+    const startRaw = this.leaveForm.get('start_date')?.value;
+    if (isHalf && startRaw) {
+      this.leaveForm.patchValue({ end_date: startRaw }, { emitEvent: false });
+    }
+    const endRaw = this.leaveForm.get('end_date')?.value;
+    if (!startRaw || !endRaw) {
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const start = startRaw instanceof Date ? new Date(startRaw.getFullYear(), startRaw.getMonth(), startRaw.getDate()) : this.parseLocalDate(String(startRaw));
+    const end = endRaw instanceof Date ? new Date(endRaw.getFullYear(), endRaw.getMonth(), endRaw.getDate()) : this.parseLocalDate(String(endRaw));
+
+    if (!start || !end) return;
+
+    const today = this.getTodayIstDate();
+    if (start < today) {
+      this.leaveDateRangeError = 'Leave cannot be applied for past dates. Please select today or a future date.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (end < start) {
+      this.leaveDateRangeError = 'End Date cannot be earlier than Start Date.';
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (isHalf) {
+      this.calculatedLeaveDays = 0.5;
+      this.cdr.detectChanges();
+      return;
+    }
+
+    let days = 0;
+    const cur = new Date(start);
+    while (cur <= end) {
+      const dow = cur.getDay();
+      if (dow !== 0 && dow !== 6) days++;
+      cur.setDate(cur.getDate() + 1);
+    }
+
+    if (days === 0) {
+      this.leaveDateRangeError = 'Selected range contains only weekend days (no working days).';
+    } else {
+      this.calculatedLeaveDays = days;
+    }
+    this.cdr.detectChanges();
+  }
+
+  private parseLocalDate(str: string): Date | null {
+    const m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return null;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+
+  private formatDateYYYYMMDD(val: any): string {
+    if (!val) return '';
+    if (val instanceof Date) {
+      const y = val.getFullYear();
+      const m = String(val.getMonth() + 1).padStart(2, '0');
+      const d = String(val.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+    return String(val).slice(0, 10);
+  }
+
   submitLeave(): void {
-    if (this.leaveForm.invalid) return;
+    this.onLeaveDateChange();
+    if (this.leaveForm.invalid || this.leaveDateRangeError) return;
     this.isSubmitting = true;
     this.cdr.detectChanges();
 
-    this.leaveService.apply(this.leaveForm.value).pipe(
+    const raw = this.leaveForm.value;
+    const payload = {
+      leave_type_id: raw.leave_type_id,
+      is_half_day: !!raw.is_half_day,
+      start_date: this.formatDateYYYYMMDD(raw.start_date),
+      end_date: this.formatDateYYYYMMDD(raw.is_half_day ? raw.start_date : raw.end_date),
+      reason: raw.reason || ''
+    };
+
+    this.leaveService.apply(payload).pipe(
       finalize(() => {
         this.isSubmitting = false;
         this.cdr.detectChanges();
