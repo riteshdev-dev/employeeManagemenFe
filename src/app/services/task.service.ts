@@ -36,6 +36,13 @@ export class TaskService {
     return this.http.put(`${this.apiUrl}/${id}`, data);
   }
 
+  updateStatus(id: number, status: string, completionNote?: string): Observable<any> {
+    return this.http.patch(`${this.apiUrl}/${id}/status`, {
+      status,
+      ...(completionNote !== undefined ? { completion_note: completionNote } : {})
+    });
+  }
+
   delete(id: number): Observable<any> {
     return this.http.delete(`${this.apiUrl}/${id}`);
   }

@@ -13,6 +13,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { finalize } from 'rxjs/operators';
 import { DepartmentService } from '../../services/department.service';
 import { AuthService } from '../../service/auth';
+import { PermissionService } from '../../services/permission.service';
 
 @Component({
   selector: 'app-departments',
@@ -30,7 +31,7 @@ import { AuthService } from '../../service/auth';
           <h2>Departments</h2>
           <p class="subtitle">Manage company departments and team structures</p>
         </div>
-        <button mat-raised-button color="primary" (click)="openModal()" *ngIf="authService.isAdminOrHR()">
+        <button mat-raised-button color="primary" (click)="openModal()" *ngIf="canCreateDepartment">
           <mat-icon>add</mat-icon> Add Department
         </button>
       </div>
@@ -119,10 +120,18 @@ import { AuthService } from '../../service/auth';
 })
 export class Departments {
   authService = inject(AuthService);
+  private permissionService = inject(PermissionService);
   private deptService = inject(DepartmentService);
   private fb = inject(FormBuilder);
   private snackBar = inject(MatSnackBar);
   private cdr = inject(ChangeDetectorRef);
+
+  get canCreateDepartment(): boolean {
+    if (this.authService.isSuperAdmin()) return true;
+    return this.authService.isHR() && (
+      !this.permissionService.hasLoaded() || this.permissionService.can('departments', 'create')
+    );
+  }
 
   departments: any[] = [];
   isDeptsLoading = false;

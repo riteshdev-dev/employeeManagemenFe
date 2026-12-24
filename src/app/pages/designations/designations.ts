@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
+import { Component, OnDestroy, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -12,9 +12,11 @@ import { MatChipsModule } from '@angular/material/chips';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { finalize } from 'rxjs/operators';
+import { Subscription } from 'rxjs';
 import { DesignationService } from '../../services/designation.service';
 import { DepartmentService } from '../../services/department.service';
 import { AuthService } from '../../service/auth';
+import { PermissionService } from '../../services/permission.service';
 
 @Component({
   selector: 'app-designations',
@@ -32,7 +34,7 @@ import { AuthService } from '../../service/auth';
           <h2>Designations</h2>
           <p class="subtitle">Manage job titles and hierarchy levels</p>
         </div>
-        <button mat-raised-button color="primary" (click)="openModal()" *ngIf="authService.isAdminOrHR()">
+        <button mat-raised-button color="primary" (click)="openModal()" *ngIf="canCreateDesignation">
           <mat-icon>add</mat-icon> Add Designation
         </button>
       </div>
@@ -145,13 +147,22 @@ import { AuthService } from '../../service/auth';
     .full-width { width: 100%; margin-bottom: 8px; }
   `]
 })
-export class Designations {
+export class Designations implements OnDestroy {
   authService = inject(AuthService);
+  private permissionService = inject(PermissionService);
   private desigService = inject(DesignationService);
   private deptService = inject(DepartmentService);
   private fb = inject(FormBuilder);
   private snackBar = inject(MatSnackBar);
   private cdr = inject(ChangeDetectorRef);
+  private deptSub?: Subscription;
+
+  get canCreateDesignation(): boolean {
+    if (this.authService.isSuperAdmin()) return true;
+    return this.authService.isHR() && (
+      !this.permissionService.hasLoaded() || this.permissionService.can('designations', 'create')
+    );
+  }
 
   designations: any[] = [];
   departments: any[] = [];
@@ -172,7 +183,12 @@ export class Designations {
     afterNextRender(() => {
       this.loadDepartments();
       this.loadData();
+      this.deptSub = this.deptService.changed$.subscribe(() => this.loadDepartments());
     });
+  }
+
+  ngOnDestroy(): void {
+    this.deptSub?.unsubscribe();
   }
 
   loadDepartments(): void {
