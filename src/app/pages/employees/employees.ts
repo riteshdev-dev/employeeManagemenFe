@@ -84,7 +84,7 @@ import { HasPermissionDirective } from '../../directives/has-permission.directiv
           <ng-container matColumnDef="employee">
             <th mat-header-cell *matHeaderCellDef>Employee</th>
             <td mat-cell *matCellDef="let emp">
-              <div class="emp-cell">
+              <div class="emp-cell clickable-emp" (click)="viewDetail(emp)">
                 <div class="emp-avatar">{{getInitials(emp.first_name, emp.last_name)}}</div>
                 <div>
                   <strong class="emp-name">{{emp.first_name}} {{emp.last_name}}</strong>
@@ -128,10 +128,7 @@ import { HasPermissionDirective } from '../../directives/has-permission.directiv
 
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef>Actions</th>
-            <td mat-cell *matCellDef="let emp" class="action-cell">
-              <button mat-icon-button color="primary" (click)="viewDetail(emp)" matTooltip="View Details">
-                <mat-icon>visibility</mat-icon>
-              </button>
+            <td mat-cell *matCellDef="let emp" class="action-cell" (click)="$event.stopPropagation()">
               <button mat-icon-button color="accent" (click)="openEditModal(emp)" *appHasPermission="'employees.edit'" matTooltip="Edit">
                 <mat-icon>edit</mat-icon>
               </button>
@@ -142,7 +139,7 @@ import { HasPermissionDirective } from '../../directives/has-permission.directiv
           </ng-container>
 
           <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-          <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns;" class="emp-row" (click)="viewDetail(row)"></tr>
         </table>
 
         <div class="no-records-msg" *ngIf="!isEmployeesLoading && employees.length === 0">
@@ -150,6 +147,71 @@ import { HasPermissionDirective } from '../../directives/has-permission.directiv
           <p>No employees found matching the filters.</p>
         </div>
       </mat-card>
+
+      <!-- Employee Details Card Modal -->
+      <div class="modal-backdrop" *ngIf="selectedEmp" (click)="closeDetailModal()">
+        <div class="modal-box detail-modal-box" (click)="$event.stopPropagation()">
+          <div class="detail-hero">
+            <div class="detail-avatar">{{getInitials(selectedEmp.first_name, selectedEmp.last_name)}}</div>
+            <div class="detail-title-wrap">
+              <h3>{{selectedEmp.first_name}} {{selectedEmp.last_name}}</h3>
+              <p class="detail-sub">{{selectedEmp.employee_code || 'N/A'}} • {{selectedEmp.email || '—'}}</p>
+              <div class="detail-badges">
+                <mat-chip [class]="'chip-' + (selectedEmp.status || 'active')">{{(selectedEmp.status || 'active') | uppercase}}</mat-chip>
+                <span class="detail-role-pill" *ngIf="selectedEmp.designation_name">{{selectedEmp.designation_name}}</span>
+              </div>
+            </div>
+            <button mat-icon-button (click)="closeDetailModal()" aria-label="Close details"><mat-icon>close</mat-icon></button>
+          </div>
+
+          <div class="inline-loader" *ngIf="isDetailLoading">
+            <mat-spinner diameter="22"></mat-spinner>
+            <span>Loading full employee details...</span>
+          </div>
+
+          <div class="detail-sections">
+            <div class="detail-section">
+              <h4><mat-icon>badge</mat-icon> Employment Information</h4>
+              <div class="detail-grid">
+                <div class="detail-item"><span class="dl">Department</span><span class="dv">{{selectedEmp.department_name || 'N/A'}}</span></div>
+                <div class="detail-item"><span class="dl">Designation</span><span class="dv">{{selectedEmp.designation_name || 'N/A'}}</span></div>
+                <div class="detail-item"><span class="dl">Manager</span><span class="dv">{{selectedEmp.manager_name || 'N/A'}}</span></div>
+                <div class="detail-item"><span class="dl">Joining Date</span><span class="dv">{{selectedEmp.joining_date ? (selectedEmp.joining_date | date:'mediumDate') : 'N/A'}}</span></div>
+                <div class="detail-item"><span class="dl">Employment Type</span><span class="dv">{{formatEmploymentType(selectedEmp.employment_type)}}</span></div>
+                <div class="detail-item" *ngIf="authService.isAdminOrHR()"><span class="dl">Monthly Salary</span><span class="dv">₹{{(selectedEmp.salary || 0) | number}}</span></div>
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <h4><mat-icon>person</mat-icon> Personal & Contact</h4>
+              <div class="detail-grid">
+                <div class="detail-item"><span class="dl">Email</span><span class="dv">{{selectedEmp.email || 'N/A'}}</span></div>
+                <div class="detail-item"><span class="dl">Phone</span><span class="dv">{{selectedEmp.phone || 'N/A'}}</span></div>
+                <div class="detail-item"><span class="dl">Date of Birth</span><span class="dv">{{selectedEmp.dob ? (selectedEmp.dob | date:'mediumDate') : 'N/A'}}</span></div>
+                <div class="detail-item"><span class="dl">Gender</span><span class="dv">{{selectedEmp.gender || 'N/A'}}</span></div>
+                <div class="detail-item"><span class="dl">Emergency Contact</span><span class="dv">{{selectedEmp.emergency_contact || 'N/A'}}</span></div>
+                <div class="detail-item detail-full"><span class="dl">Address</span><span class="dv">{{formatAddress(selectedEmp)}}</span></div>
+              </div>
+            </div>
+
+            <div class="detail-section" *ngIf="authService.isAdminOrHR() && (selectedEmp.bank_name || selectedEmp.bank_account || selectedEmp.ifsc_code)">
+              <h4><mat-icon>account_balance</mat-icon> Bank Details</h4>
+              <div class="detail-grid">
+                <div class="detail-item"><span class="dl">Bank Name</span><span class="dv">{{selectedEmp.bank_name || 'N/A'}}</span></div>
+                <div class="detail-item"><span class="dl">Account Number</span><span class="dv">{{selectedEmp.bank_account || 'N/A'}}</span></div>
+                <div class="detail-item"><span class="dl">IFSC Code</span><span class="dv">{{selectedEmp.ifsc_code || 'N/A'}}</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button mat-button type="button" (click)="closeDetailModal()">Close</button>
+            <button mat-raised-button color="primary" type="button" *appHasPermission="'employees.edit'" (click)="editFromDetail()">
+              <mat-icon>edit</mat-icon> Edit Employee
+            </button>
+          </div>
+        </div>
+      </div>
 
       <!-- Add/Edit Employee Form Modal renders immediately -->
       <div class="modal-backdrop" *ngIf="showModal">
@@ -244,9 +306,47 @@ import { HasPermissionDirective } from '../../directives/has-permission.directiv
     .table-card { border-radius: 12px !important; overflow: hidden; }
     .full-width-table { width: 100%; }
     .emp-cell { display: flex; align-items: center; gap: 12px; }
+    .clickable-emp { cursor: pointer; }
+    .emp-row { cursor: pointer; transition: background-color 0.15s ease; }
     .emp-avatar { width: 36px; height: 36px; border-radius: 50%; background: #0f766e; color: white; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; }
     .emp-name { font-size: 0.9rem; color: #0f766e; }
     .emp-email { font-size: 0.75rem; color: #666; }
+
+    .detail-modal-box { max-width: 680px !important; }
+    .detail-hero {
+      display: flex; align-items: flex-start; gap: 16px;
+      padding-bottom: 16px; border-bottom: 1px solid #e2e8f0; margin-bottom: 16px;
+    }
+    .detail-avatar {
+      width: 56px; height: 56px; border-radius: 16px; flex-shrink: 0;
+      background: linear-gradient(135deg, #0f766e, #0d9488); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.25rem; font-weight: 800;
+    }
+    .detail-title-wrap { flex: 1; min-width: 0; }
+    .detail-title-wrap h3 { margin: 0; font-size: 1.25rem; font-weight: 700; color: #0f172a; }
+    .detail-sub { margin: 2px 0 8px; font-size: 0.85rem; color: #64748b; }
+    .detail-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .detail-role-pill {
+      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      background: #f0fdfa; color: #0f766e; font-size: 0.78rem; font-weight: 600;
+    }
+    .detail-sections { display: flex; flex-direction: column; gap: 16px; }
+    .detail-section {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px;
+    }
+    .detail-section h4 {
+      margin: 0 0 12px; font-size: 0.82rem; font-weight: 700; color: #0f766e;
+      text-transform: uppercase; letter-spacing: 0.04em;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .detail-section h4 mat-icon { font-size: 17px; width: 17px; height: 17px; }
+    .detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+    .detail-item { display: flex; flex-direction: column; gap: 2px; }
+    .detail-full { grid-column: 1 / -1; }
+    .dl { font-size: 0.72rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; }
+    .dv { font-size: 0.9rem; font-weight: 500; color: #0f172a; word-break: break-word; }
+    @media (max-width: 600px) { .detail-grid { grid-template-columns: 1fr; } }
 
     .no-records-msg { text-align: center; padding: 32px; color: #777; }
     .no-records-msg mat-icon { font-size: 36px; height: 36px; width: 36px; color: #ccc; margin-bottom: 8px; }
@@ -284,6 +384,8 @@ export class Employees implements OnInit {
 
   showModal = false;
   editingEmp: any = null;
+  selectedEmp: any = null;
+  isDetailLoading = false;
 
   empForm: FormGroup = this.fb.group({
     first_name: ['', Validators.required],
@@ -452,6 +554,49 @@ export class Employees implements OnInit {
   }
 
   viewDetail(emp: any): void {
-    this.snackBar.open(`Employee: ${emp.first_name} ${emp.last_name} (${emp.employee_code}) - ${emp.email}`, 'Close', { duration: 5000 });
+    this.selectedEmp = { ...emp };
+    this.isDetailLoading = true;
+    this.cdr.detectChanges();
+
+    this.empService.getById(emp.id).pipe(
+      finalize(() => {
+        this.isDetailLoading = false;
+        this.cdr.detectChanges();
+      })
+    ).subscribe({
+      next: (res: any) => {
+        const full = res?.data || res;
+        if (full && typeof full === 'object') {
+          this.selectedEmp = { ...this.selectedEmp, ...full };
+        }
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  closeDetailModal(): void {
+    this.selectedEmp = null;
+    this.isDetailLoading = false;
+    this.cdr.detectChanges();
+  }
+
+  editFromDetail(): void {
+    if (!this.selectedEmp) return;
+    const emp = this.selectedEmp;
+    this.closeDetailModal();
+    this.openEditModal(emp);
+  }
+
+  formatEmploymentType(type?: string): string {
+    if (!type) return 'N/A';
+    return type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  formatAddress(emp: any): string {
+    const parts = [emp?.address, emp?.city, emp?.state].filter((p) => p && String(p).trim());
+    return parts.length ? parts.join(', ') : 'N/A';
   }
 }
