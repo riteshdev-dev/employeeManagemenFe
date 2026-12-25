@@ -16,6 +16,10 @@ export class ProfileService {
     return this.http.put(`${this.apiUrl}/me`, data);
   }
 
+  getMyPhoto(): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/me/photo`, { responseType: 'blob' });
+  }
+
   uploadPhoto(file: File): Observable<any> {
     const formData = new FormData();
     formData.append('photo', file);
