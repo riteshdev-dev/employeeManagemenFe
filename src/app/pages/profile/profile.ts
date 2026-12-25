@@ -1,4 +1,4 @@
-import { Component, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
+import { Component, OnDestroy, inject, ChangeDetectorRef, afterNextRender } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
@@ -12,7 +12,6 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { finalize } from 'rxjs/operators';
 import { ProfileService } from '../../services/profile.service';
 import { AuthService } from '../../service/auth';
-import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-profile',
@@ -361,7 +360,7 @@ import { environment } from '../../../environments/environment';
     .dt-val { font-size: 0.9rem; font-weight: 600; color: #0f172a; word-break: break-word; }
   `]
 })
-export class Profile {
+export class Profile implements OnDestroy {
   authService = inject(AuthService);
   private profileService = inject(ProfileService);
   private fb = inject(FormBuilder);
@@ -373,6 +372,7 @@ export class Profile {
   isSubmittingProfile = false;
   isUploadingPhoto = false;
   photoLoadFailed = false;
+  private photoObjectUrl: string | null = null;
 
   profileForm: FormGroup = this.fb.group({
     name: [this.authService.currentUser?.name || '', Validators.required],
@@ -410,16 +410,39 @@ export class Profile {
 
   get photoUrl(): string | null {
     if (this.photoLoadFailed) return null;
-    const raw = this.userProfile?.user?.profile_photo || this.emp?.profile_photo;
-    if (!raw) return null;
-    if (/^https?:\/\//i.test(raw)) return raw;
-    const origin = environment.apiUrl.replace(/\/api\/?$/, '');
-    return `${origin}${raw.startsWith('/') ? raw : '/' + raw}`;
+    return this.photoObjectUrl;
   }
 
   constructor() {
     afterNextRender(() => {
       this.loadProfile();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.revokePhotoUrl();
+  }
+
+  private revokePhotoUrl(): void {
+    if (this.photoObjectUrl) {
+      URL.revokeObjectURL(this.photoObjectUrl);
+      this.photoObjectUrl = null;
+    }
+  }
+
+  private fetchAuthenticatedPhoto(): void {
+    this.profileService.getMyPhoto().subscribe({
+      next: (blob: Blob) => {
+        this.revokePhotoUrl();
+        this.photoObjectUrl = URL.createObjectURL(blob);
+        this.photoLoadFailed = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.revokePhotoUrl();
+        this.photoLoadFailed = true;
+        this.cdr.detectChanges();
+      }
     });
   }
 
@@ -444,6 +467,12 @@ export class Profile {
             city: res.data.employee?.city || '',
             state: res.data.employee?.state || ''
           });
+          // Only fetch protected photo blob when user actually has a photo stored in DB
+          if (res.data.user?.profile_photo || res.data.employee?.profile_photo) {
+            this.fetchAuthenticatedPhoto();
+          } else {
+            this.revokePhotoUrl();
+          }
         }
         this.cdr.detectChanges();
       },
@@ -484,10 +513,9 @@ export class Profile {
         if (path && this.userProfile?.user) {
           this.userProfile.user.profile_photo = path;
           if (this.userProfile.employee) this.userProfile.employee.profile_photo = path;
-          this.photoLoadFailed = false;
-        } else {
-          this.loadProfile();
         }
+        // Preview the newly uploaded photo via authenticated endpoint (no token in URL)
+        this.fetchAuthenticatedPhoto();
         this.snackBar.open(res?.message || 'Profile photo updated successfully!', 'Close');
         this.cdr.detectChanges();
       },
